@@ -205,6 +205,7 @@ class HomeScreenState extends State<HomeScreen> {
       url: info['url'] as String,
       mode: video ? 'Video' : 'Audio',
       height: quality?['height'] as int?,
+      formatId: quality?['format_id'] as String?,
       quality: quality?['label'] as String? ?? '',
       title: info['title'] as String? ?? '',
       site: info['site'] as String? ?? '',

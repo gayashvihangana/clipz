@@ -22,6 +22,7 @@ class DownloadItem {
     required this.url,
     required this.mode,
     this.height,
+    this.formatId,
     this.quality = '',
     this.title = '',
     this.site = '',
@@ -41,6 +42,7 @@ class DownloadItem {
     url: json['url'] as String,
     mode: json['mode'] as String? ?? 'Video',
     height: json['height'] as int?,
+    formatId: json['formatId'] as String?,
     quality: json['quality'] as String? ?? '',
     title: json['title'] as String? ?? '',
     site: json['site'] as String? ?? '',
@@ -65,6 +67,7 @@ class DownloadItem {
   final String url;
   final String mode; // "Video" / "Audio" (as in core.py)
   final int? height; // exact pixel height to download (null = best)
+  final String? formatId; // one exact file (a site's unlabelled "HD" / "SD")
   final String quality; // what the user picked, e.g. "1080p"
 
   String title;
@@ -135,6 +138,7 @@ class DownloadItem {
     'url': url,
     'mode': mode,
     'height': height,
+    'formatId': formatId,
     'quality': quality,
     'title': title,
     'site': site,

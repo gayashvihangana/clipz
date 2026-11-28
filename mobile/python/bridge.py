@@ -104,7 +104,10 @@ def resolve(body):
     mode = body.get("mode") or core.VIDEO
     height = body.get("height")
 
-    options = {**base_options(body), "format": core.mobile_format(mode, height)}
+    options = {
+        **base_options(body),
+        "format": core.mobile_format(mode, height, body.get("format_id")),
+    }
 
     try:
         info = first_video(extract(url, options))
