@@ -278,3 +278,79 @@ def test_bot_check_says_to_sign_in(api, monkeypatch):
     monkeypatch.setattr(bridge, "extract", blocked)
     result = call(api, "/lookup", {"url": "https://youtu.be/abc"})
     assert "Sign in to YouTube in Settings" in result["error"]
+    assert result["sign_in"] is True  # the app shows a Sign in button
+
+
+# ---------- Facebook: sized videos are VP9, complete files unlabelled ----------
+
+FACEBOOK_LIKE = [  # as yt-dlp gives a public Facebook video
+    {
+        "format_id": "1406a",
+        "ext": "m4a",
+        "vcodec": "none",
+        "acodec": "mp4a.40.29",
+        "protocol": "https",
+        "url": "https://fb/a",
+    },
+    {
+        "format_id": "sd",
+        "ext": "mp4",
+        "vcodec": None,
+        "acodec": None,
+        "protocol": "https",
+        "url": "https://fb/sd",
+    },
+    {
+        "format_id": "hd",
+        "ext": "mp4",
+        "vcodec": None,
+        "acodec": None,
+        "protocol": "https",
+        "url": "https://fb/hd",
+    },
+    *[
+        {
+            "format_id": f"{h}v",
+            "ext": "mp4",
+            "vcodec": "vp09.00.40.08",
+            "acodec": "none",
+            "height": h,
+            "protocol": "https",
+            "url": f"https://fb/{h}",
+        }
+        for h in (360, 720, 1080)
+    ],
+]
+
+
+def test_facebook_offers_its_complete_files_not_only_audio():
+    summary = core.mobile_summary(
+        {"title": "x", "extractor_key": "Facebook", "formats": FACEBOOK_LIKE}
+    )
+    assert [(q["label"], q["format_id"]) for q in summary["qualities"]] == [
+        ("HD", "hd"),
+        ("SD", "sd"),
+    ]
+    assert summary["has_video"] and summary["has_audio_only"]
+
+
+def test_facebook_hd_downloads_one_file_with_picture_and_sound():
+    info = {
+        "id": "fb1",
+        "title": "x",
+        "extractor_key": "Facebook",
+        "webpage_url": "https://fb",
+        "formats": FACEBOOK_LIKE,
+    }
+    fmt = core.mobile_format(core.VIDEO, None, "hd")
+    with yt_dlp.YoutubeDL({"quiet": True, "format": fmt}) as ydl:
+        result = ydl.process_ie_result(info, download=False)
+    assert result["format_id"] == "hd"
+    assert [(m["kind"], m["url"]) for m in core.mobile_media(result)] == [
+        ("video", "https://fb/hd")
+    ]
+
+
+def test_a_picked_file_id_cant_inject_a_format_expression():
+    assert core.mobile_format(core.VIDEO, None, "hd").startswith("hd/")
+    assert not core.mobile_format(core.VIDEO, None, "best+evil[x]").startswith("best")

@@ -37,6 +37,27 @@ Future<void> loadFonts() async {
   await (FontLoader(
     'MaterialIcons',
   )..addFont(read('materialicons-regular.otf'))).load();
+
+  // Apple-style icons: the cupertino_icons package's font, from the pub cache
+  final cache =
+      Platform.environment['PUB_CACHE'] ??
+      (Platform.isWindows
+          ? '${Platform.environment['LOCALAPPDATA']}/Pub/Cache'
+          : '${Platform.environment['HOME']}/.pub-cache');
+  final packages = Directory('$cache/hosted/pub.dev');
+  if (packages.existsSync()) {
+    final cupertino = packages
+        .listSync()
+        .whereType<Directory>()
+        .where((d) => d.path.contains('cupertino_icons-'))
+        .toList();
+    if (cupertino.isNotEmpty) {
+      final font = File('${cupertino.last.path}/assets/CupertinoIcons.ttf');
+      await (FontLoader(
+        'packages/cupertino_icons/CupertinoIcons',
+      )..addFont(font.readAsBytes().then(ByteData.sublistView))).load();
+    }
+  }
 }
 
 const preview = {
@@ -190,6 +211,29 @@ void main() {
       expect(find.text('Download · 182 MB'), findsOneWidget);
       expect(find.text('1080p'), findsOneWidget);
       expect(find.text('182 MB'), findsWidgets);
+    });
+
+    testWidgets('Home, YouTube asks to sign in (${brightness.name})', (
+      tester,
+    ) async {
+      await shoot(
+        tester,
+        'home-sign-in',
+        HomeScreen(
+          downloads: downloads,
+          settings: settings,
+          onGoToDownloads: () {},
+          onSignIn: () async => false,
+          preview: const {
+            'url': 'https://youtu.be/abc',
+            'error': 'YouTube wants to make sure you are not a robot.',
+            'sign_in': true,
+          },
+        ),
+        brightness,
+      );
+      expect(find.text('Sign in to YouTube'), findsOneWidget);
+      expect(find.text('Try Again'), findsOneWidget);
     });
 
     testWidgets('Downloads (${brightness.name})', (tester) async {

@@ -1341,8 +1341,10 @@ def load_thumbnail(url, max_size=(132, 132)):
 PHONE_DIRECT = "[protocol^=http][protocol!*=dash][protocol!*=m3u8]"
 
 
-def mobile_format(mode, height=None):
-    """yt-dlp format selector for the phone app (no converting, no ffmpeg)."""
+def mobile_format(mode, height=None, format_id=None):
+    """yt-dlp format selector for the phone app (no converting, no ffmpeg).
+    format_id: one exact file picked in the preview (a site's unlabelled
+    "HD" / "SD" file), tried first."""
 
     nw, direct = NO_WATERMARK, PHONE_DIRECT
     m4a = f"ba[ext=m4a]{direct}"  # AAC audio, mergeable into MP4
@@ -1363,7 +1365,28 @@ def mobile_format(mode, height=None):
 
     # Last resort: any single file with sound that downloads directly
     steps.append(f"b{direct}{nw}")
+    if format_id and re.fullmatch(r"[\w.-]+", str(format_id)):
+        steps.insert(0, str(format_id))
     return "/".join(steps)
+
+
+def _unlabelled_videos(formats):
+    """Complete MP4s a site gives without size or codecs (Facebook's "hd" and
+    "sd"): picture and sound in one file, H.264 + AAC in practice. Best first."""
+
+    found = [
+        f
+        for f in formats
+        if f.get("ext") == "mp4"
+        and f.get("vcodec") is None
+        and f.get("acodec") in (None, "mp4a")
+        and not f.get("height")
+        and f.get("format_id")
+        and (f.get("protocol") or "https").startswith("http")
+        and "dash" not in (f.get("protocol") or "")
+    ]
+    rank = {"hd": 0, "sd": 1}
+    return sorted(found, key=lambda f: rank.get(str(f["format_id"]).lower(), 2))
 
 
 def mobile_summary(info):
@@ -1405,6 +1428,24 @@ def mobile_summary(info):
                 }
             )
 
+    # No sized H.264 at all (Facebook: its sized videos are VP9, which a
+    # phone can't save as-is): offer the complete unlabelled files instead
+    if not qualities:
+        for fmt in _unlabelled_videos(formats):
+            fid = str(fmt["format_id"])
+            size = fmt.get("filesize") or fmt.get("filesize_approx")
+            qualities.append(
+                {
+                    "label": {"hd": "HD", "sd": "SD"}.get(
+                        fid.lower(), fmt.get("format_note") or fid.upper()
+                    ),
+                    "height": None,
+                    "format_id": fid,
+                    "size": size,
+                    "approx": not fmt.get("filesize"),
+                }
+            )
+
     return {
         **summary,
         "qualities": qualities,
@@ -1423,7 +1464,8 @@ def mobile_media(info):
     media = []
 
     for part in parts:
-        vcodec = part.get("vcodec") or "none"
+        # Only "none" means no picture; an unstated codec (None) is a video
+        vcodec = part.get("vcodec")
         media.append(
             {
                 "url": part["url"],

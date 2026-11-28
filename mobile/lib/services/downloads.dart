@@ -84,6 +84,7 @@ class Downloads extends ChangeNotifier {
     required String url,
     required String mode,
     int? height,
+    String? formatId,
     String quality = '',
     String title = '',
     String site = '',
@@ -94,6 +95,7 @@ class Downloads extends ChangeNotifier {
       url: url,
       mode: mode,
       height: height,
+      formatId: formatId,
       quality: quality,
       title: title,
       site: site,
@@ -124,7 +126,12 @@ class Downloads extends ChangeNotifier {
       final api = await PythonApi.instance;
       final result = await api.call(
         '/resolve',
-        body: {'url': item.url, 'mode': item.mode, 'height': item.height},
+        body: {
+          'url': item.url,
+          'mode': item.mode,
+          'height': item.height,
+          'format_id': item.formatId,
+        },
       );
       if (item.state != DownloadState.preparing) return; // cancelled meanwhile
 
@@ -404,6 +411,7 @@ class Downloads extends ChangeNotifier {
       url: item.url,
       mode: item.mode,
       height: item.height,
+      formatId: item.formatId,
       quality: item.quality,
       title: item.title,
       site: item.site,
