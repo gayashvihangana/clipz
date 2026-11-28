@@ -87,3 +87,13 @@ def app(qapp, tmp_path, monkeypatch):
     wait_until(lambda: not any(task.running for task in window.tasks), timeout=3)
     window.deleteLater()
     pump(0.05)
+
+
+@pytest.fixture(autouse=True)
+def popups_answer_cancel(monkeypatch):
+    """A popup window would wait for a click that never comes in a test:
+    answer "Cancel" / "Later" straight away (a test can set its own answer)."""
+
+    from qfluentwidgets import MessageBox
+
+    monkeypatch.setattr(MessageBox, "exec", lambda box: False)

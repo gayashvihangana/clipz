@@ -189,6 +189,7 @@ class VideoDownloader(FluentWindow):
         self.lookup = None  # result dict for the first link
         self.lookup_url = None
         self.lookup_request = 0  # increases per lookup, so stale results are ignored
+        self.looking_up = False  # a lookup is running: Download waits for it
         self.qualities = {}  # dropdown text -> pixel height (None = best)
         self.quality_list = []
         self.photo_cache = {}  # url -> (photos, post details)
@@ -212,6 +213,7 @@ class VideoDownloader(FluentWindow):
         # Updates (see show_update_result)
         self.update_release = None
         self.update_required = False
+        self.update_offered = None  # the version already offered in a popup
 
         # Work handed from background threads to the UI thread (see ui())
         self.dispatcher = Dispatcher(self)
@@ -224,6 +226,12 @@ class VideoDownloader(FluentWindow):
         self.url_timer.setSingleShot(True)
         self.url_timer.setInterval(600)
         self.url_timer.timeout.connect(self.on_urls_settled)
+
+        # "Download started" goes away by itself after a few seconds
+        self.started_timer = QTimer(self)
+        self.started_timer.setSingleShot(True)
+        self.started_timer.setInterval(6000)
+        self.started_timer.timeout.connect(self.hide_started)
 
         self.create_interface()
         self.restore_settings()
@@ -964,6 +972,14 @@ class VideoDownloader(FluentWindow):
         urls = self.get_urls()
         count = len(urls)
 
+        # Wait for the preview: while typing settles and while the link is
+        # looked up, Download isn't ready (its qualities aren't known yet)
+        if urls and (self.url_timer.isActive() or self.looking_up):
+            self.main_button.setText("Checking link…")
+            self.main_button.setIcon(FluentIcon.SYNC)
+            self.main_button.setEnabled(False)
+            return
+
         if self.mode.get() == PHOTOS:
             text = "Download photos"
         elif count > 1:
@@ -981,10 +997,9 @@ class VideoDownloader(FluentWindow):
 
     def on_urls_changed(self):
 
-        self.update_main_button()
-
         # Wait until typing/pasting settles before looking anything up
         self.url_timer.start()
+        self.update_main_button()
 
     def on_urls_settled(self):
 
@@ -992,6 +1007,7 @@ class VideoDownloader(FluentWindow):
         first = urls[0] if urls else None
 
         if first == self.lookup_url:
+            self.update_main_button()  # the wait for typing is over
             return
 
         if first and re.match(r"(https?://|www\.)", first):
@@ -1000,6 +1016,7 @@ class VideoDownloader(FluentWindow):
             self.lookup_url = None
             self.lookup_request += 1
             self.show_empty_preview()
+        self.update_main_button()
 
     def ydl_options(self):
 
@@ -1050,8 +1067,10 @@ class VideoDownloader(FluentWindow):
         self.lookup_url = url
         self.lookup = None
         self.lookup_request += 1
+        self.looking_up = True
 
         self.show_loading_preview()
+        self.update_main_button()
 
         # Read widget values here: widgets must only be touched on the UI thread
         threading.Thread(
@@ -1155,6 +1174,7 @@ class VideoDownloader(FluentWindow):
     def show_empty_preview(self):
 
         self.lookup = None
+        self.looking_up = False
         self.loading_bar.stop()
         self.loading_bar.hide()
         self.set_thumbnail(None, FluentIcon.VIDEO)
@@ -1218,6 +1238,8 @@ class VideoDownloader(FluentWindow):
         if request != self.lookup_request:
             return
 
+        self.looking_up = False
+        self.update_main_button()
         self.lookup = result
         self.loading_bar.stop()
         self.loading_bar.hide()
@@ -2042,11 +2064,54 @@ class VideoDownloader(FluentWindow):
         self.refresh_downloads()
 
     def remove_task(self, task):
+        """Delete a finished download: asks first, then moves its file to the
+        Recycle Bin (restorable) and takes it off the list."""
 
-        if task in self.history:
-            self.history.remove(task)
-            save_history(self.history)
-            self.refresh_downloads()
+        if task not in self.history:
+            return
+
+        path = task.path if task.path and os.path.exists(task.path) else None
+        title = self.short_title(task)
+        if path:
+            box = MessageBox(
+                "Delete this download?",
+                f"“{title}” will be moved to the Recycle Bin and "
+                "taken off this list. You can restore it from the Recycle Bin.",
+                self,
+            )
+            box.yesButton.setText("Delete")
+        else:
+            box = MessageBox(
+                "Remove from the list?",
+                f"“{title}” will be taken off this list. "
+                "(Its file isn't on this computer any more.)",
+                self,
+            )
+            box.yesButton.setText("Remove")
+        box.cancelButton.setText("Cancel")
+
+        if not box.exec():
+            return
+
+        if path:
+            try:
+                core.move_to_recycle_bin(path)
+            except OSError as error:
+                log.warning("Couldn't delete %s: %s", path, error)
+                failed = MessageBox(
+                    "Couldn't delete the file",
+                    "It may be open in another app. Close it and try again. "
+                    "The download is still on the list.",
+                    self,
+                )
+                failed.yesButton.setText("OK")
+                failed.cancelButton.hide()
+                failed.exec()
+                return
+
+        self.history.remove(task)
+        save_history(self.history)
+        self.refresh_downloads()
 
     def clear_history(self):
 
@@ -2073,10 +2138,19 @@ class VideoDownloader(FluentWindow):
         paint(self.status_label, GOOD)
         self.go_to_downloads_button.show()
         self.status_area.show()
+        self.started_timer.start()  # restarts if more downloads start
+
+    def hide_started(self):
+
+        # Still the started message (not a problem shown since); isHidden, not
+        # isVisible: it must also go while the window is minimised
+        if not self.go_to_downloads_button.isHidden():
+            self.status_area.hide()
 
     def show_status(self, text, color):
         """A message under the Download button (problems to fix, errors)."""
 
+        self.started_timer.stop()  # problems stay until they're dealt with
         self.status_label.setText(text)
         paint(self.status_label, color if color != MUTED else theme.TEXT)
         self.go_to_downloads_button.hide()
@@ -2357,6 +2431,7 @@ class VideoDownloader(FluentWindow):
                 f"{when}  {size}",
                 can_update=True,
             )
+            self.offer_update(version, when, size)
         elif not manual:
             return  # quiet check: say nothing if there's no update
         elif error:
@@ -2396,6 +2471,26 @@ class VideoDownloader(FluentWindow):
         # Downloads already running may finish; ask once they're done
         if not self.is_downloading:
             self.ask_to_update()
+
+    def offer_update(self, version, when, size):
+        """A new version: say so in a window (once per version). "Later"
+        keeps the banner at the top, to update from there any time."""
+
+        if self.update_required or self.update_offered == version:
+            return
+        self.update_offered = version
+
+        box = MessageBox(
+            f"Version {version} is available",
+            f"You have {APP_VERSION}. {when} Updating takes about a minute "
+            f"and keeps your settings and downloads. {size}".strip(),
+            self,
+        )
+        box.yesButton.setText("Update now")
+        box.cancelButton.setText("Later")
+
+        if box.exec():
+            self.start_update()
 
     def ask_to_update(self):
         """The "Update required" window: update now, or quit."""

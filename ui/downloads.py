@@ -272,7 +272,7 @@ class DownloadRow(SimpleCardWidget):
             ("folder", FluentIcon.FOLDER, "Show in folder"),
             ("retry", FluentIcon.SYNC, "Try again"),
             ("cancel", FluentIcon.CLOSE, "Cancel"),
-            ("remove", FluentIcon.DELETE, "Remove from list"),
+            ("remove", FluentIcon.DELETE, "Delete…"),
         ):
             button = TransparentToolButton(icon, self)
             button.setToolTip(tip)
