@@ -50,11 +50,17 @@ def base_options(body=None):
     return options
 
 
+def needs_sign_in(error):
+    """YouTube's "confirm you're not a bot" check: signing in gets past it."""
+
+    lower = str(error).lower()
+    return "not a bot" in lower or "sign in to confirm" in lower
+
+
 def friendly_error(error):
     """core.friendly_error, with the phone's own advice where it differs."""
 
-    lower = str(error).lower()
-    if "not a bot" in lower or "sign in to confirm" in lower:
+    if needs_sign_in(error):
         return (
             "YouTube wants to make sure you're not a robot. Sign in to "
             "YouTube in Settings, then try again."
@@ -87,7 +93,7 @@ def lookup(body):
         info = extract(links[0], base_options(body))
     except Exception as error:
         core.log.warning("Lookup failed for %s: %s", url, error)
-        return {"error": friendly_error(error)}
+        return {"error": friendly_error(error), "sign_in": needs_sign_in(error)}
 
     summary = core.mobile_summary(info)
     return {**summary, "url": links[0], "error": None}
@@ -98,7 +104,10 @@ def resolve(body):
     mode = body.get("mode") or core.VIDEO
     height = body.get("height")
 
-    options = {**base_options(body), "format": core.mobile_format(mode, height)}
+    options = {
+        **base_options(body),
+        "format": core.mobile_format(mode, height, body.get("format_id")),
+    }
 
     try:
         info = first_video(extract(url, options))
