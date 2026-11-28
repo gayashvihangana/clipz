@@ -278,3 +278,4 @@ def test_bot_check_says_to_sign_in(api, monkeypatch):
     monkeypatch.setattr(bridge, "extract", blocked)
     result = call(api, "/lookup", {"url": "https://youtu.be/abc"})
     assert "Sign in to YouTube in Settings" in result["error"]
+    assert result["sign_in"] is True  # the app shows a Sign in button

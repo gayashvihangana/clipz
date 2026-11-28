@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -19,6 +20,7 @@ class HomeScreen extends StatefulWidget {
     required this.downloads,
     required this.settings,
     required this.onGoToDownloads,
+    this.onSignIn,
     this.sharedLink,
     @visibleForTesting this.preview,
   });
@@ -26,6 +28,9 @@ class HomeScreen extends StatefulWidget {
   final Downloads downloads;
   final Settings settings;
   final VoidCallback onGoToDownloads;
+
+  /// Opens YouTube's sign-in page; true once signed in.
+  final Future<bool> Function()? onSignIn;
   final ValueNotifier<String?>? sharedLink;
 
   /// Show this looked-up link straight away (screenshots and tests).
@@ -45,6 +50,7 @@ class HomeScreenState extends State<HomeScreen> {
   _Look _look = _Look.empty;
   Map<String, dynamic>? _info;
   String _error = '';
+  bool _needsSignIn = false; // YouTube's robot check: a Sign in button
   String _mode = 'Video';
   int _quality = 0; // index into qualities
   String? _started; // "Download started: ..." message
@@ -125,6 +131,7 @@ class HomeScreenState extends State<HomeScreen> {
 
     if (result['error'] != null || nothing) {
       _look = _Look.error;
+      _needsSignIn = result['sign_in'] == true;
       _error = nothing
           ? "This link has no video or sound a phone can save. Try the "
                 'desktop app.'
@@ -175,6 +182,11 @@ class HomeScreenState extends State<HomeScreen> {
     }
     _link.text = text;
     _onChanged(text, now: true);
+  }
+
+  /// Sign in, then look the same link up again straight away.
+  Future<void> _signIn() async {
+    if (await widget.onSignIn!() && mounted) await _lookUp();
   }
 
   void _clear() {
@@ -273,7 +285,11 @@ class HomeScreenState extends State<HomeScreen> {
       case _Look.loading:
         return const _LoadingPreview();
       case _Look.error:
-        return _ErrorSection(message: _error, onRetry: _lookUp);
+        return _ErrorSection(
+          message: _error,
+          onRetry: _lookUp,
+          onSignIn: _needsSignIn && widget.onSignIn != null ? _signIn : null,
+        );
       case _Look.ready:
         return _preview();
       case _Look.empty:
@@ -387,7 +403,7 @@ class HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 26),
           PrimaryButton(
             label: size.isEmpty ? 'Download' : 'Download · $size',
-            icon: Icons.arrow_downward_rounded,
+            icon: CupertinoIcons.arrow_down,
             onPressed: _download,
           ),
         ],
@@ -510,7 +526,11 @@ class _LinkField extends StatelessWidget {
                 : IconButton(
                     tooltip: 'Clear',
                     onPressed: onClear,
-                    icon: Icon(Icons.cancel, color: p.tertiary, size: 20),
+                    icon: Icon(
+                      CupertinoIcons.xmark_circle_fill,
+                      color: p.tertiary,
+                      size: 20,
+                    ),
                   ),
           ),
         ],
@@ -551,10 +571,15 @@ class _LoadingPreview extends StatelessWidget {
 }
 
 class _ErrorSection extends StatelessWidget {
-  const _ErrorSection({required this.message, required this.onRetry});
+  const _ErrorSection({
+    required this.message,
+    required this.onRetry,
+    this.onSignIn,
+  });
 
   final String message;
   final VoidCallback onRetry;
+  final VoidCallback? onSignIn; // shown for YouTube's robot check
 
   @override
   Widget build(BuildContext context) {
@@ -567,12 +592,29 @@ class _ErrorSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text("Couldn't open this link", style: text.titleMedium),
+              Text(
+                onSignIn == null
+                    ? "Couldn't open this link"
+                    : 'YouTube wants you to sign in',
+                style: text.titleMedium,
+              ),
               const SizedBox(height: 3),
               Text(
-                message,
+                onSignIn == null
+                    ? message
+                    : "YouTube is checking that you're not a robot. Sign in "
+                          'once and the app gets through. Your login stays '
+                          'on this phone.',
                 style: text.bodyMedium?.copyWith(color: p.secondary),
               ),
+              if (onSignIn != null) ...[
+                const SizedBox(height: 14),
+                PrimaryButton(
+                  label: 'Sign in to YouTube',
+                  icon: CupertinoIcons.person_crop_circle,
+                  onPressed: onSignIn,
+                ),
+              ],
             ],
           ),
         ),

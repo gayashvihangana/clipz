@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
@@ -182,7 +183,7 @@ class GroupRow extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(left: 6),
                   child: Icon(
-                    Icons.chevron_right_rounded,
+                    CupertinoIcons.chevron_right,
                     color: p.tertiary,
                     size: 22,
                   ),
@@ -451,7 +452,7 @@ class MediaThumb extends StatelessWidget {
       color: p.fill,
       child: Center(
         child: Icon(
-          audio ? Icons.music_note_rounded : Icons.play_arrow_rounded,
+          audio ? CupertinoIcons.music_note_2 : CupertinoIcons.play_fill,
           color: p.tertiary,
           size: iconSize,
         ),

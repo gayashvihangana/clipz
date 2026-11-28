@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/downloads.dart';
 import 'screens/home.dart';
 import 'screens/settings.dart';
+import 'screens/sign_in.dart';
 import 'services/account.dart';
 import 'services/downloads.dart';
 import 'services/js_engine.dart';
@@ -130,6 +132,16 @@ class _AppShellState extends State<AppShell> {
         settings: widget.settings,
         sharedLink: _sharedLink,
         onGoToDownloads: () => _go(1),
+        onSignIn: () async {
+          final ok = await Navigator.push<bool>(
+            context,
+            MaterialPageRoute(
+              fullscreenDialog: true,
+              builder: (_) => SignInScreen(account: widget.account),
+            ),
+          );
+          return ok == true;
+        },
       ),
       DownloadsScreen(downloads: widget.downloads, onGoHome: () => _go(0)),
       SettingsScreen(
@@ -157,26 +169,26 @@ class _AppShellState extends State<AppShell> {
               onDestinationSelected: _go,
               destinations: [
                 const NavigationDestination(
-                  icon: Icon(Icons.add_circle_outline_rounded),
-                  selectedIcon: Icon(Icons.add_circle_rounded),
+                  icon: Icon(CupertinoIcons.plus_circle),
+                  selectedIcon: Icon(CupertinoIcons.plus_circle_fill),
                   label: 'New',
                 ),
                 NavigationDestination(
                   icon: Badge(
                     isLabelVisible: running > 0,
                     label: Text('$running'),
-                    child: const Icon(Icons.download_for_offline_outlined),
+                    child: const Icon(CupertinoIcons.arrow_down_circle),
                   ),
                   selectedIcon: Badge(
                     isLabelVisible: running > 0,
                     label: Text('$running'),
-                    child: const Icon(Icons.download_for_offline_rounded),
+                    child: const Icon(CupertinoIcons.arrow_down_circle_fill),
                   ),
                   label: 'Downloads',
                 ),
                 const NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings_rounded),
+                  icon: Icon(CupertinoIcons.gear),
+                  selectedIcon: Icon(CupertinoIcons.gear_solid),
                   label: 'Settings',
                 ),
               ],

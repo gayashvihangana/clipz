@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../models/download_item.dart';
@@ -34,7 +35,7 @@ class DownloadsScreen extends StatelessWidget {
               const LargeTitle('Downloads'),
               if (current.isEmpty && recent.isEmpty)
                 EmptyState(
-                  icon: Icons.download_for_offline_outlined,
+                  icon: CupertinoIcons.arrow_down_circle,
                   title: 'No Downloads',
                   message: 'Videos and music you download appear here.',
                   action: TextButton(
@@ -260,20 +261,20 @@ class DownloadTile extends StatelessWidget {
         return [
           button(
             paused ? 'Resume' : 'Pause',
-            paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+            paused ? CupertinoIcons.play_fill : CupertinoIcons.pause_fill,
             () => downloads.togglePause(item),
           ),
-          button('Cancel', Icons.close_rounded, () => downloads.cancel(item)),
+          button('Cancel', CupertinoIcons.xmark, () => downloads.cancel(item)),
         ];
       case DownloadState.preparing || DownloadState.finishing:
         return [
-          button('Cancel', Icons.close_rounded, () => downloads.cancel(item)),
+          button('Cancel', CupertinoIcons.xmark, () => downloads.cancel(item)),
         ];
       case DownloadState.failed || DownloadState.cancelled:
         return [
           button(
             'Try again',
-            Icons.refresh_rounded,
+            CupertinoIcons.arrow_clockwise,
             () => downloads.retry(item),
           ),
         ];

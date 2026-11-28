@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -60,7 +61,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     Widget check(bool on) => SizedBox(
       width: 22,
-      child: on ? Icon(Icons.check_rounded, color: p.label, size: 22) : null,
+      child: on
+          ? Icon(CupertinoIcons.checkmark, color: p.label, size: 22)
+          : null,
     );
 
     return SafeArea(
@@ -147,7 +150,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           GroupRow(
             title: 'Signed in',
             trailing: Icon(
-              Icons.check_circle_rounded,
+              CupertinoIcons.checkmark_circle_fill,
               color: p.green,
               size: 22,
             ),
