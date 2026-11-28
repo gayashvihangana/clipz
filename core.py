@@ -37,7 +37,7 @@ from yt_dlp.postprocessor.common import PostProcessor
 
 SETTINGS_FILE = os.path.join(os.path.expanduser("~"), ".video_downloader.json")
 
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.2.0"
 
 # Updates come from the latest release of this GitHub repo. The release must
 # have a "VideoDownloader-Setup-<version>.exe" file attached (build.ps1 makes it).
@@ -501,6 +501,42 @@ def download_cache_paths():
         paths.append(os.path.join(os.environ["APPDATA"], "gallery-dl", "cache.sqlite3"))
 
     return paths
+
+
+def move_to_recycle_bin(path):
+    """Send a downloaded file (or photo folder) to the Recycle Bin, where it can
+    be restored from. Raises OSError if it couldn't be moved."""
+
+    path = os.path.abspath(path)
+    if not os.path.exists(path):
+        return
+    if os.name != "nt":
+        raise OSError("The Recycle Bin is only on Windows")
+
+    from ctypes import wintypes
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [
+            ("hwnd", wintypes.HWND),
+            ("wFunc", wintypes.UINT),
+            ("pFrom", wintypes.LPCWSTR),
+            ("pTo", wintypes.LPCWSTR),
+            ("fFlags", ctypes.c_ushort),
+            ("fAnyOperationsAborted", wintypes.BOOL),
+            ("hNameMappings", ctypes.c_void_p),
+            ("lpszProgressTitle", wintypes.LPCWSTR),
+        ]
+
+    FO_DELETE = 3
+    # Undoable (Recycle Bin), no Windows dialogs of its own
+    flags = 0x40 | 0x10 | 0x4 | 0x400  # ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI
+    # pFrom is a list ending in an empty name: one extra NUL
+    operation = SHFILEOPSTRUCTW(
+        None, FO_DELETE, path + "\0", None, flags, False, None, None
+    )
+    result = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation))
+    if result or operation.fAnyOperationsAborted or os.path.exists(path):
+        raise OSError(f"Couldn't move {path} to the Recycle Bin (code {result})")
 
 
 def clear_download_caches():

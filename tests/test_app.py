@@ -2,6 +2,7 @@
 
 import gc
 import json
+import os
 import threading
 import time
 
@@ -92,7 +93,8 @@ def test_typing_a_link_starts_a_lookup_once_it_settles(app, monkeypatch):
     monkeypatch.setattr(app, "start_lookup", lambda force=False: started.append(1))
 
     app.url_box.setPlainText("https://youtu.be/a")
-    assert app.main_button.isEnabled()
+    # Download waits for the preview (see the test below)
+    assert not app.main_button.isEnabled()
     assert wait_until(lambda: started, timeout=2)
 
 
@@ -153,9 +155,42 @@ def test_download_button_disabled_without_links(app):
     assert not app.main_button.isEnabled()
 
 
-def test_download_button_counts_links(app):
+def test_download_button_counts_links(app, monkeypatch):
+    monkeypatch.setattr(app, "start_lookup", lambda force=False: None)
     app.url_box.setPlainText("https://a\nhttps://b")
-    assert app.main_button.text() == "Download 2 links"
+    assert wait_until(lambda: app.main_button.text() == "Download 2 links", 2)
+
+
+def test_download_button_waits_for_the_preview(app, monkeypatch):
+    lookups = []
+    # A lookup that never answers by itself
+    monkeypatch.setattr(app, "run_lookup", lambda *args: lookups.append(args))
+
+    app.url_box.setPlainText("https://youtu.be/a")
+    assert not app.main_button.isEnabled()  # still typing / pasting
+    assert app.main_button.text() == "Checking link…"
+    assert wait_until(lambda: lookups, 2)
+    pump(0.1)
+    assert not app.main_button.isEnabled()  # looking the link up
+
+    result = lookup_result("https://youtu.be/a", "A video")
+    app.show_lookup(result, app.lookup_request)
+    assert app.main_button.isEnabled()
+    assert app.main_button.text() == "Download"
+
+
+def test_download_started_message_goes_away_by_itself(app):
+    app.started_timer.setInterval(50)
+    app.show_started([])  # what Download shows ("… downloads started")
+    assert shown(app.status_area)
+    assert wait_until(lambda: not shown(app.status_area), 2)
+
+
+def test_a_problem_message_stays(app):
+    app.started_timer.setInterval(50)
+    app.show_status("Something to fix", theme.BAD)
+    pump(0.2)
+    assert shown(app.status_area)
 
 
 # ---------- checks before downloading ----------
@@ -415,13 +450,18 @@ def test_recent_downloads_are_remembered_after_a_restart(app, tmp_path):
         pump(0.05)
 
 
-def test_remove_and_clear_recent_downloads(app):
+def test_remove_and_clear_recent_downloads(app, monkeypatch):
     app.queue_downloads(
         ["https://a", "https://b"], core.VIDEO, None, "Best", job=quick_job()
     )
     assert wait_until(finished(app))
 
+    asked = []
+    monkeypatch.setattr(
+        "ui.window.MessageBox.exec", lambda box: asked.append(1) or True
+    )
     app.remove_task(app.history[0])
+    assert asked == [1]  # asked first
     assert len(app.history) == 1
     assert len(app.recent_rows) == 1
 
@@ -647,3 +687,65 @@ def test_update_waits_for_running_download(app):
     assert "Finish or cancel" in app.update_label.text()
     slow.release.set()
     assert wait_until(finished(app))
+
+
+# ---------- deleting a finished download ----------
+
+
+def test_deleting_a_download_asks_then_recycles_its_file(app, monkeypatch, tmp_path):
+    app.queue_downloads(["https://a"], core.VIDEO, None, "Best", job=quick_job())
+    assert wait_until(finished(app))
+    [task] = app.history
+    task.path = str(tmp_path / "video.mp4")
+    open(task.path, "wb").close()
+
+    recycled = []
+    monkeypatch.setattr(core, "move_to_recycle_bin", recycled.append)
+
+    # "Cancel": nothing happens
+    monkeypatch.setattr("ui.window.MessageBox.exec", lambda box: False)
+    app.remove_task(task)
+    assert recycled == [] and app.history == [task]
+
+    # "Delete": to the Recycle Bin, and off the list
+    monkeypatch.setattr("ui.window.MessageBox.exec", lambda box: True)
+    app.remove_task(task)
+    assert recycled == [task.path]
+    assert app.history == []
+
+
+def test_a_file_that_cant_be_deleted_stays_on_the_list(app, monkeypatch, tmp_path):
+    app.queue_downloads(["https://a"], core.VIDEO, None, "Best", job=quick_job())
+    assert wait_until(finished(app))
+    [task] = app.history
+    task.path = str(tmp_path / "busy.mp4")
+    open(task.path, "wb").close()
+
+    def busy(path):
+        raise OSError("in use")
+
+    monkeypatch.setattr(core, "move_to_recycle_bin", busy)
+    monkeypatch.setattr("ui.window.MessageBox.exec", lambda box: True)
+    app.remove_task(task)
+    assert app.history == [task]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the Recycle Bin is Windows only")
+def test_move_to_recycle_bin_really_moves_the_file(tmp_path):
+    path = tmp_path / "test video.mp4"
+    path.write_bytes(b"x")
+    core.move_to_recycle_bin(str(path))
+    assert not path.exists()
+
+
+# ---------- updates ----------
+
+
+def test_a_new_version_is_offered_in_a_window_once(app, monkeypatch):
+    windows = []
+    monkeypatch.setattr(
+        "ui.window.MessageBox.exec", lambda box: windows.append(box) or False
+    )
+    app.offer_update("9.9.9", "Please update within 7 days.", "(120 MB)")
+    app.offer_update("9.9.9", "Please update within 7 days.", "(120 MB)")
+    assert len(windows) == 1  # not again for the same version
