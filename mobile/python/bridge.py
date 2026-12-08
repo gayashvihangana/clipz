@@ -84,10 +84,12 @@ def first_video(info):
 
 def lookup(body):
     url = (body.get("url") or "").strip()
-    links, problems = core.check_links([url])
+    # A pasted message works too: use the first link in it
+    links = core.find_links(url)
 
-    if problems or not links:
-        return {"error": problems[0] if problems else "Paste a link first."}
+    if not links:
+        error = "No link found. Paste a video link." if url else "Paste a link first."
+        return {"error": error}
 
     try:
         info = extract(links[0], base_options(body))

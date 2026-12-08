@@ -8,7 +8,6 @@ UI thread with self.ui(...).
 import itertools
 import json
 import os
-import re
 import shutil
 import subprocess
 import threading
@@ -400,7 +399,9 @@ class VideoDownloader(FluentWindow):
         widget, inner = card()
 
         self.url_box = PlainTextEdit(widget)
-        self.url_box.setPlaceholderText("Paste a link here  (one per line for several)")
+        self.url_box.setPlaceholderText(
+            "Paste a link here, or a whole message with links in it"
+        )
         self.url_box.setFixedHeight(92)
         self.url_box.setLineWrapMode(PlainTextEdit.LineWrapMode.NoWrap)
         self.url_box.textChanged.connect(self.on_urls_changed)
@@ -921,10 +922,10 @@ class VideoDownloader(FluentWindow):
         )
 
     def get_urls(self):
+        """The links in the box. Other text around them (a pasted message)
+        is ignored."""
 
-        text = self.url_box.toPlainText()
-
-        return [url.strip() for url in text.splitlines() if url.strip()]
+        return core.find_links(self.url_box.toPlainText())
 
     def paste_link(self):
 
@@ -980,7 +981,9 @@ class VideoDownloader(FluentWindow):
             self.main_button.setEnabled(False)
             return
 
-        if self.mode.get() == PHOTOS:
+        if not urls and self.url_box.toPlainText().strip():
+            text = "No link found"  # text was pasted, but no link in it
+        elif self.mode.get() == PHOTOS:
             text = "Download photos"
         elif count > 1:
             text = f"Download {count} links"
@@ -1007,10 +1010,12 @@ class VideoDownloader(FluentWindow):
         first = urls[0] if urls else None
 
         if first == self.lookup_url:
+            if not first:
+                self.show_empty_preview()  # "No link yet" / "No link found"
             self.update_main_button()  # the wait for typing is over
             return
 
-        if first and re.match(r"(https?://|www\.)", first):
+        if first:
             self.start_lookup()
         else:
             self.lookup_url = None
@@ -1178,10 +1183,18 @@ class VideoDownloader(FluentWindow):
         self.loading_bar.stop()
         self.loading_bar.hide()
         self.set_thumbnail(None, FluentIcon.VIDEO)
-        self.preview_title.setText("No link yet")
-        self.preview_meta.setText(
-            "Paste a link above. Details, sizes and qualities appear here."
-        )
+        if self.url_box.toPlainText().strip():
+            # Text was pasted, but there's no link in it
+            self.preview_title.setText("No link found")
+            self.preview_meta.setText(
+                "There's no link in the text above. Paste a video link "
+                "(starting with https://)."
+            )
+        else:
+            self.preview_title.setText("No link yet")
+            self.preview_meta.setText(
+                "Paste a link above. Details, sizes and qualities appear here."
+            )
         self.preview_badges.set_tags([])
         self.set_message("")
         self.refresh_button.hide()
@@ -1699,7 +1712,7 @@ class VideoDownloader(FluentWindow):
     def preflight(self, urls):
         """Problems to fix before downloading (empty list = good to go)."""
 
-        links, problems = core.check_links(urls)
+        links, problems = urls, []
 
         if self.mode.get() == AUDIO and not self.has_ffmpeg:
             problems.append(
@@ -1728,7 +1741,7 @@ class VideoDownloader(FluentWindow):
             self.url_box.setFocus()
             return
 
-        # Catch problems now, not halfway through (wrong lines, folder, space)
+        # Catch problems now, not halfway through (ffmpeg, folder, space)
         urls, problems = self.preflight(urls)
 
         if problems:

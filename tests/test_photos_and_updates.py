@@ -1,12 +1,9 @@
 """Photo posts (gallery-dl) and auto-update, with the network faked."""
 
-import functools
 import hashlib
-import http.server
 import io
 import json
 import subprocess
-import threading
 import urllib.error
 
 import pytest
@@ -156,20 +153,27 @@ def test_no_releases_yet_is_not_an_error(monkeypatch):
     assert core.fetch_latest_release() is None
 
 
+class FakeDownload(io.BytesIO):
+    """What urlopen gives back for the Setup.exe (no real socket: antivirus
+    web shields can stall even local connections and make tests flaky)."""
+
+    def __init__(self, data, length=None):
+        super().__init__(data)
+        self.headers = {"Content-Length": str(len(data) if length is None else length)}
+
+
 @pytest.fixture
-def file_server(tmp_path):
+def file_server(monkeypatch):
     data = b"fake installer " * 50_000
-    (tmp_path / "VideoDownloader-Setup-1.1.0.exe").write_bytes(data)
+    url = "https://example.invalid/VideoDownloader-Setup-1.1.0.exe"
+    served = {"data": data, "length": None}
 
-    handler = functools.partial(
-        http.server.SimpleHTTPRequestHandler, directory=str(tmp_path)
-    )
-    handler.log_message = lambda *args: None
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    def urlopen(request, timeout=None):
+        assert request.full_url == url
+        return FakeDownload(served["data"], served["length"])
 
-    yield data, f"http://127.0.0.1:{server.server_port}/VideoDownloader-Setup-1.1.0.exe"
-    server.shutdown()
+    monkeypatch.setattr(core.urllib.request, "urlopen", urlopen)
+    yield data, url, served
 
 
 def release_for(data, url, digest=None):
@@ -183,7 +187,7 @@ def release_for(data, url, digest=None):
 
 
 def test_update_download_ok(file_server):
-    data, url = file_server
+    data, url, _ = file_server
     steps = []
     path = download_update(release_for(data, url), lambda d, t: steps.append(d))
     with open(path, "rb") as file:
@@ -192,9 +196,16 @@ def test_update_download_ok(file_server):
 
 
 def test_damaged_update_is_rejected(file_server):
-    data, url = file_server
+    data, url, _ = file_server
     with pytest.raises(RuntimeError, match="damaged"):
         download_update(release_for(data, url, "sha256:" + "0" * 64), lambda d, t: None)
+
+
+def test_cut_off_update_is_rejected(file_server):
+    data, url, served = file_server
+    served["data"], served["length"] = data[:-1000], len(data)  # connection dropped
+    with pytest.raises(RuntimeError, match="damaged"):
+        download_update(release_for(data, url), lambda d, t: None)
 
 
 # ---------- mandatory updates (optional for a while, then required) ----------
