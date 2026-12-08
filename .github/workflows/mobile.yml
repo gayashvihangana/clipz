@@ -75,22 +75,19 @@ jobs:
           xcrun simctl privacy "$UDID" grant photos-add io.github.gayashvihangana.videoDownloader || true
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
 
-      # One test file at a time: each reinstalls the app, which resets the
-      # Photos permission, so grant it again right before each file
+      # One test file at a time (each reinstalls the app, so the Photos
+      # permission is granted again before each). flutter test now and then
+      # hangs after "Xcode build done", waiting for the app's Dart VM Service
+      # (flutter/flutter#181771): the script stops a hung file after 4 quiet
+      # minutes, restarts the simulator and runs that file once more.
       - name: Device tests on the simulator
-        timeout-minutes: 35
+        timeout-minutes: 50
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
         run: |
           python3 tool/serve_media.py 8765 --bind 127.0.0.1 &
-          failed=0
-          for file in integration_test/*_test.dart; do
-            echo "::group::$file"
-            xcrun simctl privacy "$UDID" grant photos-add io.github.gayashvihangana.videoDownloader || true
-            python tool/build.py ios --skip-package test "$file" -d "$UDID"               --dart-define=TEST_SERVER=http://127.0.0.1:8765 --reporter expanded || failed=1
-            echo "::endgroup::"
-          done
-          exit $failed
+          python tool/ios_device_tests.py "$UDID" -- \
+            --dart-define=TEST_SERVER=http://127.0.0.1:8765 --reporter expanded
 
   android:
     runs-on: ubuntu-latest
