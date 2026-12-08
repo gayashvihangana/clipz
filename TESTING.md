@@ -6,7 +6,7 @@ How Video Downloader is tested, and what to check before each release.
 
 ```
 pip install -r requirements-dev.txt
-pytest                      # ~110 tests, ~10 s, no internet needed
+pytest                      # ~250 tests, ~1 min, no internet needed
 set RUN_LIVE=1 && pytest -m live   # real YouTube checks (before a release)
 ruff check . && ruff format --check .
 ```
@@ -23,7 +23,7 @@ Tests also run automatically on GitHub for every push (Actions → **tests**).
 | **Boundary values** | Edges where bugs hide: 999 B / 1 KB, 59 s / 60 s / 1 h, disk space exactly at the limit, version 1.10 vs 1.9. |
 | **Regression tests** | Every bug found gets a test that fails if the bug comes back (see the defect log). |
 | **Verify the tests** | The BUG-001 tests were run against the old code to prove they fail without the fix. |
-| **No flaky tests** | Tests wait for a condition, never for a fixed time. The suite was run 5× in a row with the same result. |
+| **No flaky tests** | Tests wait for a condition, never for a fixed time. The suite was run 5× in a row with the same result. Tests open no real network connections (antivirus web shields can stall even local ones). |
 | **Fail safe** | Unexpected errors are logged (`%LOCALAPPDATA%\VideoDownloader\error.log`) and shown as a plain message. The app never gets stuck. |
 | **Error prevention** | Before downloading, the app checks the links, the save folder and the free disk space. |
 
@@ -50,6 +50,9 @@ Tests also run automatically on GitHub for every push (Actions → **tests**).
 | BUG-006 | A user's videos played **sound only** (black picture) | The app picked AV1 (YouTube) or HEVC (TikTok) for the smallest file, and many Windows PCs can't decode those | Default "Plays everywhere": prefer H.264 + AAC. Sizes with no H.264 version are marked "converts" and converted with ffmpeg after downloading. "Smaller files" setting for the old behaviour | `tests/test_playable.py` (includes a real VP9 → H.264 conversion) |
 | UX-002 | Sign-in was a permanent setting most people never need | Not shown where it matters | Sign-in panel appears only on links that need an account. Installed browsers only, Firefox first, auto-retry, sign out from the chip | `tests/test_sign_in.py` |
 | ARCH-001 | Background threads updated the window directly | UI toolkits aren't thread-safe | Threads hand work to the UI thread through a queued Qt signal (`VideoDownloader.ui`) | all UI tests, `test_progress_from_the_download_thread_reaches_the_window` |
+| BUG-007 | Pasting a normal message with several lines showed "Download 4 links" (or "Line 2 isn't a link") | Every non-empty line was counted as a link | Find the links anywhere in the text and ignore the rest (`core.find_links`). Text with no link shows "No link found". The phone app uses the first link in a pasted message | `test_message_with_a_link_counts_only_the_link`, `test_message_without_a_link_cannot_be_downloaded`, `test_find_links_*`, `test_lookup_finds_the_link_in_a_pasted_message` |
+| BUG-008 | A link copied from WhatsApp failed to open | Invisible marks (U+200E, U+200B) and full-width brackets stuck to the end of the link | Links are plain ASCII: a link ends at the first other character | `test_find_links_drops_punctuation_after_the_link[...]` |
+| TEST-001 | Update download tests failed about 2 runs in 3 after a 20 s hang | Antivirus web shield (Avast) stalled and reset connections to the tests' local web server | Tests fake the download instead of opening a socket. Added a cut-off download case | `test_update_download_ok`, `test_damaged_update_is_rejected`, `test_cut_off_update_is_rejected` |
 
 ## Manual checklist (before each release)
 

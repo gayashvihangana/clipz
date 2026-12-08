@@ -5,30 +5,67 @@ import os
 import pytest
 
 import core
-from core import check_folder, check_links, parse_version, retry_options, safe_name
+from core import check_folder, find_links, parse_version, retry_options, safe_name
 
 
-def test_check_links_accepts_links_and_reports_other_lines():
-    links, problems = check_links(
-        ["https://youtu.be/a", "hello", "www.tiktok.com/@x/video/1", "ftp://x"]
-    )
-    assert links == ["https://youtu.be/a", "www.tiktok.com/@x/video/1"]
-    assert problems == [
-        'Line 2 isn\'t a link: "hello"',
-        'Line 4 isn\'t a link: "ftp://x"',
-    ]
+def test_find_links_ignores_the_words_around_links():
+    # BUG-007: a pasted chat message showed "Download 3 links" for one link
+    message = "Hey look at this!\nhttps://youtu.be/a\nso funny 😂"
+    assert find_links(message) == ["https://youtu.be/a"]
 
 
-def test_check_links_drops_duplicates_but_keeps_order():
-    links, problems = check_links(["https://a", "https://b", "https://a"])
-    assert links == ["https://a", "https://b"]
-    assert problems == []
+def test_find_links_text_without_links_has_none():
+    assert find_links("just a normal\nmessage\nwith lines") == []
+    assert find_links("") == []
+    assert find_links(None) == []
+    assert find_links("ftp://x mailto:a@b.c https:// www.") == []
 
 
-def test_check_links_shortens_long_bad_lines():
-    _, [problem] = check_links(["x" * 100])
-    assert problem.endswith('…"')
-    assert len(problem) < 80
+def test_find_links_in_the_middle_of_a_line():
+    text = "watch https://youtu.be/a and www.tiktok.com/@x/video/1 now"
+    assert find_links(text) == ["https://youtu.be/a", "www.tiktok.com/@x/video/1"]
+
+
+@pytest.mark.parametrize(
+    "text, link",
+    [
+        ("see https://youtu.be/a.", "https://youtu.be/a"),
+        ("(https://youtu.be/a)", "https://youtu.be/a"),
+        ("is it https://youtu.be/a?", "https://youtu.be/a"),
+        ('"https://youtu.be/a"', "https://youtu.be/a"),
+        ("<https://youtu.be/a>", "https://youtu.be/a"),
+        ("https://youtu.be/a, https://youtu.be/b", "https://youtu.be/a"),
+        (
+            "https://en.wikipedia.org/wiki/Foo_(bar)",
+            "https://en.wikipedia.org/wiki/Foo_(bar)",
+        ),
+        ("https://youtube.com/watch?v=a&t=1s!", "https://youtube.com/watch?v=a&t=1s"),
+        ("HTTPS://YOUTU.BE/a", "HTTPS://YOUTU.BE/a"),
+        # BUG-008: invisible marks chat apps (WhatsApp) copy along
+        ("Watch‎ https://youtu.be/a‎", "https://youtu.be/a"),
+        ("https://youtu.be/a​", "https://youtu.be/a"),
+        ("﻿https://youtu.be/a‬", "https://youtu.be/a"),
+        ("look: https://youtu.be/a ok", "https://youtu.be/a"),
+        ("（https://youtu.be/a）", "https://youtu.be/a"),
+        ("https://youtu.be/aබලන්න", "https://youtu.be/a"),
+        ("[video](https://youtu.be/a)", "https://youtu.be/a"),
+        (
+            "https://www.facebook.com/share/v/1AbC/ wow",
+            "https://www.facebook.com/share/v/1AbC/",
+        ),
+        (
+            "https://www.tiktok.com/@user.name/video/1?lang=en",
+            "https://www.tiktok.com/@user.name/video/1?lang=en",
+        ),
+        ("hi\r\nhttps://youtu.be/a\r\n", "https://youtu.be/a"),
+    ],
+)
+def test_find_links_drops_punctuation_after_the_link(text, link):
+    assert find_links(text)[0] == link
+
+
+def test_find_links_drops_duplicates_but_keeps_order():
+    assert find_links("https://a https://b\nhttps://a") == ["https://a", "https://b"]
 
 
 def test_check_folder_ok(tmp_path):

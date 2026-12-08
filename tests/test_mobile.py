@@ -206,7 +206,13 @@ def test_lookup_error_is_friendly(api):
 
 def test_lookup_rejects_text_that_isnt_a_link(api):
     result = call(api, "/lookup", {"url": "hello there"})
-    assert result["error"]
+    assert "No link found" in result["error"]
+
+
+def test_lookup_finds_the_link_in_a_pasted_message(api):
+    result = call(api, "/lookup", {"url": "Check this:\nhttps://youtu.be/abc 😂"})
+    assert result["error"] is None
+    assert result["url"] == "https://youtu.be/abc"
 
 
 def test_resolve_gives_files_and_a_name(api):

@@ -196,11 +196,42 @@ def test_a_problem_message_stays(app):
 # ---------- checks before downloading ----------
 
 
-def test_bad_lines_are_reported_and_nothing_starts(app):
-    app.url_box.setPlainText("https://youtu.be/a\nnot a link")
+def test_message_with_a_link_counts_only_the_link(app, monkeypatch):
+    # BUG-007: a multi-line message with one link showed "Download 4 links"
+    monkeypatch.setattr(app, "start_lookup", lambda force=False: None)
+    app.url_box.setPlainText("Hi!\nWatch this one\nhttps://youtu.be/a\nthanks")
+    assert wait_until(lambda: app.main_button.text() == "Download", 2)
+    assert app.main_button.isEnabled()
+    assert app.get_urls() == ["https://youtu.be/a"]
+
+
+def test_message_with_two_links_counts_two(app, monkeypatch):
+    monkeypatch.setattr(app, "start_lookup", lambda force=False: None)
+    app.url_box.setPlainText("first https://youtu.be/a\nsecond: https://youtu.be/b.")
+    assert wait_until(lambda: app.main_button.text() == "Download 2 links", 2)
+
+
+def test_message_without_a_link_cannot_be_downloaded(app):
+    app.url_box.setPlainText("just a normal\nmessage\nwith lines")
+    assert wait_until(lambda: app.main_button.text() == "No link found", 2)
+    assert not app.main_button.isEnabled()
+    assert wait_until(lambda: app.preview_title.text() == "No link found", 2)
+    app.clear_links()
+    assert wait_until(lambda: app.preview_title.text() == "No link yet", 2)
+    app.url_box.setPlainText("still no link")
     app.start_download()
     assert not app.is_downloading
-    assert "Line 2 isn't a link" in app.status_label.text()
+
+
+def test_message_around_a_link_downloads_only_the_link(app, monkeypatch):
+    queued = []
+    monkeypatch.setattr(app, "start_lookup", lambda force=False: None)
+    monkeypatch.setattr(
+        app, "queue_downloads", lambda urls, *args, **kwargs: queued.append(urls) or []
+    )
+    app.url_box.setPlainText("look https://youtu.be/a\nhttps://youtu.be/a again!")
+    app.start_download()
+    assert queued == [["https://youtu.be/a"]]
 
 
 def test_mp3_without_ffmpeg_is_explained(app):

@@ -587,26 +587,45 @@ def read_logins(method, cookie_file=None):
     ]
 
 
-LINK = re.compile(r"^(?:https?://|www\.)\S+$", re.IGNORECASE)
+# A link anywhere in pasted text: "check this https://youtu.be/x 😂".
+# Links are plain ASCII (no spaces, quotes or <>), so a link also ends at the
+# invisible marks chat apps copy along (U+200E, U+200B) and at non-English
+# text or full-width brackets written right after it.
+LINK = re.compile(r"(?:https?://|www\.)[!#-&(-;=?-_a-~]+", re.IGNORECASE)
+
+# Punctuation that ends a sentence, not the link ("…/x." or "(…/x)")
+TRAILING = ".,;:!?…\"'”’»"
+CLOSING = {")": "(", "]": "[", "}": "{", ">": "<"}
 
 
-def check_links(lines):
-    """Split pasted lines into usable links and problems.
+def _trim_link(link):
+    while link:
+        last = link[-1]
+        if last in TRAILING:
+            link = link[:-1]
+        elif last in CLOSING and link.count(last) > link.count(CLOSING[last]):
+            link = link[:-1]  # "(see https://a/b)" but keep "…/Foo_(bar)"
+        else:
+            break
+    return link
 
-    Returns (links, problems). Duplicate links are dropped (kept once).
-    """
 
-    links, problems, seen = [], [], set()
+def find_links(text):
+    """The links in pasted text, in order, each once. Other text is ignored,
+    so a whole chat message with a link in it works."""
 
-    for number, line in enumerate(lines, start=1):
-        if not LINK.match(line):
-            short = line if len(line) <= 40 else line[:40] + "…"
-            problems.append(f'Line {number} isn\'t a link: "{short}"')
-        elif line not in seen:
-            seen.add(line)
-            links.append(line)
+    links, seen = [], set()
 
-    return links, problems
+    for match in LINK.finditer(text or ""):
+        link = _trim_link(match.group())
+        bare = link.lower().rstrip("/")
+        if bare in ("http:", "https:", "www.", "http://", "https://"):
+            continue
+        if link and link not in seen:
+            seen.add(link)
+            links.append(link)
+
+    return links
 
 
 def check_folder(folder, needed_bytes=0):
