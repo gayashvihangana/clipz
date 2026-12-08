@@ -37,7 +37,7 @@ from yt_dlp.postprocessor.common import PostProcessor
 
 SETTINGS_FILE = os.path.join(os.path.expanduser("~"), ".video_downloader.json")
 
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.2.1"
 
 # Updates come from the latest release of this GitHub repo. The release must
 # have a "VideoDownloader-Setup-<version>.exe" file attached (build.ps1 makes it).
