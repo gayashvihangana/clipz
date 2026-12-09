@@ -99,7 +99,7 @@ Copy-Item tools\deno\deno.exe "$dist\tools\deno\deno.exe"
 # 5. Third-party notices
 @"
 Video Downloader $version
-https://github.com/gayashvihangana/video-downloader
+https://github.com/gayashvihangana/clipz
 
 This app includes:
 - yt-dlp (Unlicense)            https://github.com/yt-dlp/yt-dlp

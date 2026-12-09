@@ -37,11 +37,11 @@ from yt_dlp.postprocessor.common import PostProcessor
 
 SETTINGS_FILE = os.path.join(os.path.expanduser("~"), ".video_downloader.json")
 
-APP_VERSION = "2.2.1"
+APP_VERSION = "2.3.0"
 
 # Updates come from the latest release of this GitHub repo. The release must
 # have a "VideoDownloader-Setup-<version>.exe" file attached (build.ps1 makes it).
-GITHUB_REPO = "gayashvihangana/video-downloader"
+GITHUB_REPO = "gayashvihangana/clipz"
 UPDATE_ASSET = re.compile(r"^VideoDownloader-Setup-[\w.-]+\.exe$", re.IGNORECASE)
 
 # -------------------------------
