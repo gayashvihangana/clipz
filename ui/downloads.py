@@ -11,13 +11,22 @@ import os
 import threading
 import time
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import (
+    QGridLayout,
+    QHBoxLayout,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
     FluentIcon,
+    PrimaryPushButton,
     ProgressBar,
+    PushButton,
     SimpleCardWidget,
     ToolTipFilter,
     TransparentToolButton,
@@ -220,31 +229,76 @@ class ElidedLabel(BodyLabel):
         )
 
 
-class DownloadRow(SimpleCardWidget):
-    """A download in the list: picture, title, progress and its buttons."""
+class ThickBar(ProgressBar):
+    """A progress bar you can see at a glance: a green bar on a soft track."""
 
-    def __init__(self, task, actions, parent=None):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedHeight(8)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        radius = self.height() / 2
+
+        track = theme.pick(theme.LINE)
+        painter.setBrush(track)
+        painter.drawRoundedRect(QRectF(self.rect()), radius, radius)
+
+        if self.isPaused():
+            color = theme.pick(theme.MUTED)
+        elif self.isError():
+            color = theme.pick(theme.BAD)
+        else:
+            color = theme.pick(theme.GREEN)
+        span = self.maximum() - self.minimum()
+        fraction = (self.val - self.minimum()) / span if span else 0
+        width = self.width() * max(0.0, min(1.0, fraction))
+        if width > 0:
+            painter.setBrush(color)
+            painter.drawRoundedRect(
+                QRectF(0, 0, max(width, self.height()), self.height()), radius, radius
+            )
+
+
+class DownloadRow(SimpleCardWidget):
+    """A download: picture, title, progress and its buttons.
+
+    A row on the Downloads page, or (tile=True) a card in the Library grid.
+    """
+
+    def __init__(self, task, actions, parent=None, tile=False):
         """actions: {"pause"|"cancel"|"open"|"folder"|"retry"|"remove": fn(task)}"""
 
         super().__init__(parent)
         self.task = task
-        self.setBorderRadius(10)
+        self.tile = tile
+        self.setBorderRadius(14)
         self.has_picture = False
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 12, 8, 12)
-        layout.setSpacing(14)
-
-        self.thumbnail = Thumbnail(self, 112, 63)
-        self.thumbnail.RADIUS = 6
+        if tile:
+            layout = QVBoxLayout(self)
+            layout.setContentsMargins(10, 10, 10, 12)
+            layout.setSpacing(8)
+            self.thumbnail = Thumbnail(self, 200, 112)
+        else:
+            layout = QHBoxLayout(self)
+            layout.setContentsMargins(14, 14, 10, 14)
+            layout.setSpacing(16)
+            self.thumbnail = Thumbnail(self, 144, 81)
+        self.thumbnail.RADIUS = 10
         layout.addWidget(self.thumbnail, 0, Qt.AlignmentFlag.AlignTop)
 
         text = QVBoxLayout()
         text.setSpacing(3)
+        if tile:
+            text.setContentsMargins(4, 0, 4, 0)
 
         self.title = ElidedLabel(self)
         font = self.title.font()
         font.setBold(True)
+        font.setPixelSize(15)
         self.title.setFont(font)
         text.addWidget(self.title)
 
@@ -253,7 +307,7 @@ class DownloadRow(SimpleCardWidget):
         text.addWidget(self.meta)
 
         text.addSpacing(4)
-        self.progress = ProgressBar(self)
+        self.progress = ThickBar(self)
         self.progress.setRange(0, 1000)
         text.addWidget(self.progress)
 
@@ -264,24 +318,49 @@ class DownloadRow(SimpleCardWidget):
 
         layout.addLayout(text, 1)
 
-        # Buttons; which ones show depends on the state (see refresh)
+        # Buttons; which ones show depends on the state (see refresh). On a
+        # Library card, Play and Try again have words on them.
+        if tile:
+            button_row = QHBoxLayout()
+            button_row.setContentsMargins(4, 4, 0, 0)
+            button_row.setSpacing(4)
+            layout.addLayout(button_row)
+
         self.buttons = {}
         for key, icon, tip in (
             ("pause", FluentIcon.PAUSE, "Pause"),
-            ("open", FluentIcon.PLAY, "Open"),
+            ("open", FluentIcon.PLAY, "Play"),
             ("folder", FluentIcon.FOLDER, "Show in folder"),
             ("retry", FluentIcon.SYNC, "Try again"),
             ("cancel", FluentIcon.CLOSE, "Cancel"),
             ("remove", FluentIcon.DELETE, "Delete…"),
         ):
-            button = TransparentToolButton(icon, self)
-            button.setToolTip(tip)
-            button.installEventFilter(ToolTipFilter(button))
+            if tile and key == "open":
+                button = PrimaryPushButton(icon, tip, self)
+            elif tile and key == "retry":
+                button = PushButton(icon, tip, self)
+            else:
+                button = TransparentToolButton(icon, self)
+                button.setToolTip(tip)
+                button.installEventFilter(ToolTipFilter(button))
+            button.setAccessibleName(tip)
             button.clicked.connect(lambda _=False, k=key: actions[k](self.task))
-            layout.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+            if tile:
+                button_row.addWidget(button)
+                if key == "retry":
+                    button_row.addStretch(1)
+            else:
+                layout.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
             self.buttons[key] = button
 
         self.refresh()
+
+    def set_width(self, width):
+        """Library cards: fill the grid column, picture at 16:9."""
+
+        self.setFixedWidth(width)
+        picture = width - 20
+        self.thumbnail.set_size(picture, picture * 9 // 16)
 
     def visible_buttons(self):
         return [key for key, button in self.buttons.items() if not button.isHidden()]
@@ -315,15 +394,18 @@ class DownloadRow(SimpleCardWidget):
         else:
             self.progress.hide()
             self.status.setText(task.result_text())
-            theme.paint(self.status, theme.BAD if task.state == FAILED else theme.MUTED)
+            color = {DONE: theme.GOOD, FAILED: theme.BAD}.get(task.state, theme.MUTED)
+            theme.paint(self.status, color)
 
         pause = self.buttons["pause"]
         if task.state == PAUSED:
             pause.setIcon(FluentIcon.PLAY)
             pause.setToolTip("Resume")
+            pause.setAccessibleName("Resume")
         else:
             pause.setIcon(FluentIcon.PAUSE)
             pause.setToolTip("Pause")
+            pause.setAccessibleName("Pause")
 
         exists = bool(task.path) and os.path.exists(task.path)
         show = {
@@ -336,3 +418,59 @@ class DownloadRow(SimpleCardWidget):
         }
         for key, button in self.buttons.items():
             button.setVisible(show[key])
+
+
+class TileGrid(QWidget):
+    """Library cards in as many columns as fit the page's width.
+
+    Has the bits of a layout the window uses: indexOf, insertWidget and
+    removeWidget."""
+
+    MIN_WIDTH = 220
+    GAP = 14
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.tiles = []
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(self.GAP)
+        self.grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self.columns = 0
+
+    def indexOf(self, tile):
+        return self.tiles.index(tile) if tile in self.tiles else -1
+
+    def insertWidget(self, index, tile):
+        if tile in self.tiles:
+            self.tiles.remove(tile)
+        self.tiles.insert(index, tile)
+        self.relayout()
+
+    def removeWidget(self, tile):
+        if tile in self.tiles:
+            self.tiles.remove(tile)
+            self.grid.removeWidget(tile)
+            self.relayout()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.relayout()
+
+    def relayout(self):
+        width = max(self.width(), self.MIN_WIDTH)
+        columns = max(1, (width + self.GAP) // (self.MIN_WIDTH + self.GAP))
+        tile_width = (width - self.GAP * (columns - 1)) // columns
+
+        for tile in self.tiles:
+            self.grid.removeWidget(tile)
+        for index, tile in enumerate(self.tiles):
+            tile.set_width(tile_width)
+            self.grid.addWidget(
+                tile,
+                index // columns,
+                index % columns,
+                Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft,
+            )
+            tile.show()
+        self.columns = columns

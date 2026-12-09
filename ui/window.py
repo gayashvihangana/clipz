@@ -1,8 +1,8 @@
-"""The main window: a Fluent (Windows 11 style) app with a sidebar.
+"""The main window: Clipz, with a top bar of page tabs (no sidebar).
 
-Pages: Home (paste links, start downloads), Downloads (current and recent)
-and Settings. Background threads never touch widgets; they hand work to the
-UI thread with self.ui(...).
+Pages: Download (paste links, start downloads), Downloads (running and
+waiting ones), Library (finished ones) and Settings. Background threads
+never touch widgets; they hand work to the UI thread with self.ui(...).
 """
 
 import itertools
@@ -14,7 +14,7 @@ import threading
 import time
 
 from PySide6.QtCore import QObject, QSignalBlocker, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -27,18 +27,14 @@ from qfluentwidgets import (
     BodyLabel,
     CaptionLabel,
     FluentIcon,
-    FluentWindow,
     HorizontalSeparator,
     HyperlinkButton,
     IconWidget,
     IndeterminateProgressBar,
-    InfoBadge,
-    InfoBadgePosition,
     InfoBar,
     InfoBarIcon,
     InfoBarPosition,
     MessageBox,
-    NavigationItemPosition,
     PlainTextEdit,
     PrimaryPushButton,
     PrimaryPushSettingCard,
@@ -49,14 +45,14 @@ from qfluentwidgets import (
     SettingCardGroup,
     SimpleCardWidget,
     StrongBodyLabel,
-    SubtitleLabel,
     TitleLabel,
     ToolTipFilter,
     TransparentPushButton,
     TransparentToolButton,
-    isDarkTheme,
+    qconfig,
     setCustomStyleSheet,
 )
+from qfluentwidgets.window.fluent_window import FluentWindowBase
 from yt_dlp.utils import DownloadCancelled
 
 import core
@@ -88,7 +84,7 @@ from core import (
     log,
 )
 
-from . import theme
+from . import header, theme
 from .downloads import (
     CANCELLED,
     DONE,
@@ -98,6 +94,7 @@ from .downloads import (
     QUEUED,
     DownloadRow,
     DownloadTask,
+    TileGrid,
     load_history,
     save_history,
 )
@@ -112,7 +109,8 @@ from .widgets import (
     pil_to_pixmap,
 )
 
-CONTENT_WIDTH = 860  # pages stay readable on wide screens
+CONTENT_WIDTH = 880  # pages stay readable on wide screens
+WIDE_WIDTH = 1120  # the Library grid uses more of a wide screen
 MAX_PARALLEL = 3  # downloads running at once; the rest wait their turn
 
 
@@ -122,7 +120,7 @@ class Dispatcher(QObject):
     call = Signal(object)
 
 
-def page(name):
+def page(name, width=CONTENT_WIDTH):
     """A scrolling page whose content is centred and width-limited.
     Returns (scroll_area, layout to fill)."""
 
@@ -136,13 +134,13 @@ def page(name):
     holder.setObjectName(f"{name}Holder")
     holder.setStyleSheet(f"#{name}Holder{{background:transparent}}")
     outer = QHBoxLayout(holder)
-    outer.setContentsMargins(36, 20, 36, 28)
+    outer.setContentsMargins(32, 24, 32, 28)
 
     body = QWidget(holder)
-    body.setMaximumWidth(CONTENT_WIDTH)
+    body.setMaximumWidth(width)
     layout = QVBoxLayout(body)
     layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(12)
+    layout.setSpacing(14)
     outer.addWidget(body)
 
     area.setWidget(holder)
@@ -151,7 +149,7 @@ def page(name):
 
 def card(layout_class=QVBoxLayout, margins=(20, 18, 20, 18), spacing=10):
     widget = SimpleCardWidget()
-    widget.setBorderRadius(10)
+    widget.setBorderRadius(14)
     inner = layout_class(widget)
     inner.setContentsMargins(*margins)
     inner.setSpacing(spacing)
@@ -163,9 +161,31 @@ def muted(label):
     return label
 
 
-class VideoDownloader(FluentWindow):
+def page_title(text, parent):
+    """The big title at the top of a page."""
+
+    title = TitleLabel(text, parent)
+    font = title.font()
+    font.setPixelSize(30)
+    font.setWeight(font.Weight.ExtraBold)
+    title.setFont(font)
+    return title
+
+
+class VideoDownloader(FluentWindowBase):
     def __init__(self, parent=None):
         super().__init__(parent)
+
+        # The app's own background colour (not the Windows 11 glass), and
+        # the top bar in place of the title bar
+        self.setMicaEffectEnabled(False)
+        self.setCustomBackgroundColor(QColor(theme.PAGE[0]), QColor(theme.PAGE[1]))
+        self.header = header.Header(self)
+        self.setTitleBar(self.header)
+        self.hBoxLayout.setContentsMargins(0, header.HEIGHT, 0, 0)
+        self.hBoxLayout.addWidget(self.stackedWidget)
+        self.stackedWidget.setProperty("isTransparent", True)
+        self.stackedWidget.setStyle(QApplication.style())
 
         self.settings = self.load_settings()
 
@@ -296,34 +316,40 @@ class VideoDownloader(FluentWindow):
 
     def create_interface(self):
 
-        self.setWindowTitle("Video Downloader")
+        self.setWindowTitle(theme.APP_NAME)
         if os.path.isfile(core.ICON_FILE):
             self.setWindowIcon(QIcon(core.ICON_FILE))
 
         self.home_page = self.create_home_page()
         self.downloads_page = self.create_downloads_page()
+        self.library_page = self.create_library_page()
         self.settings_page = self.create_settings_page()
 
-        self.addSubInterface(self.home_page, FluentIcon.HOME, "Home")
-        self.addSubInterface(self.downloads_page, FluentIcon.DOWNLOAD, "Downloads")
-        self.navigationInterface.addItem(
-            routeKey="theme",
-            icon=FluentIcon.CONSTRACT,
-            text="Switch theme",
-            onClick=self.toggle_theme,
-            selectable=False,
-            position=NavigationItemPosition.BOTTOM,
-        )
-        self.addSubInterface(
-            self.settings_page,
-            FluentIcon.SETTING,
-            "Settings",
-            NavigationItemPosition.BOTTOM,
-        )
+        # Tabs along the top; Settings is the button on the right
+        self.pages = {
+            "home": self.home_page,
+            "downloads": self.downloads_page,
+            "library": self.library_page,
+        }
+        for key, text in (
+            ("home", "Download"),
+            ("downloads", "Downloads"),
+            ("library", "Library"),
+        ):
+            self.header.add_tab(key, text)
+        self.tabs = self.header.tabs
+        self.downloads_badge = self.tabs["downloads"].badge
+        self.header.tabClicked.connect(lambda key: self.switchTo(self.pages[key]))
+        self.header.settings_button.clicked.connect(self.toggle_settings)
+
+        for widget in (*self.pages.values(), self.settings_page):
+            self.stackedWidget.addWidget(widget)
+        self.header.select("home")
         self.stackedWidget.currentChanged.connect(self.on_page_changed)
+        qconfig.themeChanged.connect(self.header.restyle)
 
         # Fits a 1366x768 laptop; content scrolls if the window is smaller
-        self.resize(980, 720)
+        self.resize(1040, 720)
         self.setMinimumSize(720, 520)
         screen = QApplication.primaryScreen()
         if screen:
@@ -349,14 +375,15 @@ class VideoDownloader(FluentWindow):
 
         area, layout = page("home")
 
-        title = TitleLabel("New download", area)
+        title = page_title("New download", area)
         subtitle = muted(
-            CaptionLabel(
-                "Videos, music and photos from YouTube, TikTok, Instagram and "
-                "Facebook.",
+            BodyLabel(
+                "Paste a link from YouTube, TikTok, Instagram or Facebook. "
+                "A whole message with links in it works too.",
                 area,
             )
         )
+        subtitle.setWordWrap(True)
         layout.addWidget(title)
         layout.addWidget(subtitle)
         layout.addSpacing(4)
@@ -567,19 +594,26 @@ class VideoDownloader(FluentWindow):
         self.show_folder()
 
     def create_downloads_page(self):
-        """Current downloads (with progress) and recent ones (to open)."""
+        """Downloads that are running or waiting, with their progress."""
 
         area, layout = page("downloads")
-        layout.setSpacing(10)
+        layout.setSpacing(12)
 
         head = QHBoxLayout()
-        head.addWidget(TitleLabel("Downloads", area))
+        head.setSpacing(14)
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        titles.addWidget(page_title("Downloads", area))
+        # "2 downloading · 1 waiting"
+        self.current_title = muted(BodyLabel(area))
+        titles.addWidget(self.current_title)
+        head.addLayout(titles)
         head.addStretch(1)
         open_folder = PushButton(FluentIcon.FOLDER, "Open folder", area)
         open_folder.clicked.connect(self.open_folder)
         head.addWidget(open_folder, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(head)
-        layout.addSpacing(6)
+        layout.addSpacing(4)
 
         actions = {
             "pause": self.toggle_pause,
@@ -591,61 +625,84 @@ class VideoDownloader(FluentWindow):
         }
         self.row_actions = actions
 
-        # --- Current ---
-        current_head = QHBoxLayout()
-        self.current_title = SubtitleLabel("Current downloads", area)
-        current_head.addWidget(self.current_title)
-        current_head.addStretch(1)
-        layout.addLayout(current_head)
-
         self.current_list = QVBoxLayout()
-        self.current_list.setSpacing(8)
+        self.current_list.setSpacing(10)
         layout.addLayout(self.current_list)
         self.current_rows = {}  # task id -> row
 
         self.current_empty, empty = card(
-            QHBoxLayout, margins=(20, 16, 14, 16), spacing=12
+            QHBoxLayout, margins=(22, 18, 16, 18), spacing=12
         )
         empty.addWidget(
             muted(
                 BodyLabel(
-                    "Nothing is downloading. Paste a link on Home to start.",
+                    "Nothing is downloading. Paste a link on Download to start. "
+                    "Finished ones are in your Library.",
                     self.current_empty,
                 )
             ),
             1,
         )
-        go_home = PushButton(FluentIcon.HOME, "Go to Home", self.current_empty)
+        go_home = PrimaryPushButton(FluentIcon.ADD, "New download", self.current_empty)
         go_home.clicked.connect(self.focus_links)
         empty.addWidget(go_home)
         layout.addWidget(self.current_empty)
 
-        layout.addSpacing(16)
+        layout.addStretch(1)
+        return area
 
-        # --- Recent ---
-        recent_head = QHBoxLayout()
-        self.recent_title = SubtitleLabel("Recent downloads", area)
-        recent_head.addWidget(self.recent_title)
-        recent_head.addStretch(1)
+    def create_library_page(self):
+        """Finished downloads (and ones that failed), as a grid of cards."""
+
+        area, layout = page("library", WIDE_WIDTH)
+        layout.setSpacing(12)
+
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        titles.addWidget(page_title("Library", area))
+        self.recent_title = muted(BodyLabel(area))  # "12 saved"
+        titles.addWidget(self.recent_title)
+        head.addLayout(titles)
+        head.addStretch(1)
+
         self.retry_all_button = PushButton(FluentIcon.SYNC, "Retry failed", area)
         self.retry_all_button.clicked.connect(self.retry_all_failed)
-        recent_head.addWidget(self.retry_all_button)
+        head.addWidget(self.retry_all_button, 0, Qt.AlignmentFlag.AlignVCenter)
         self.clear_history_button = HyperlinkButton(area)
         self.clear_history_button.setText("Clear list")
         self.clear_history_button.setToolTip("Your files stay where they are")
+        self.clear_history_button.installEventFilter(
+            ToolTipFilter(self.clear_history_button)
+        )
         self.clear_history_button.clicked.connect(self.clear_history)
-        recent_head.addWidget(self.clear_history_button)
-        layout.addLayout(recent_head)
+        head.addWidget(self.clear_history_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        open_folder = PushButton(FluentIcon.FOLDER, "Open folder", area)
+        open_folder.clicked.connect(self.open_folder)
+        head.addWidget(open_folder, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addLayout(head)
+        layout.addSpacing(4)
 
-        self.recent_list = QVBoxLayout()
-        self.recent_list.setSpacing(8)
-        layout.addLayout(self.recent_list)
+        self.recent_list = TileGrid(area)
+        layout.addWidget(self.recent_list)
         self.recent_rows = {}
 
-        self.recent_empty = muted(
-            BodyLabel("Downloads you finish will show up here.", area)
+        self.recent_empty, empty = card(
+            QHBoxLayout, margins=(22, 18, 16, 18), spacing=12
         )
-        self.recent_empty.setContentsMargins(4, 4, 4, 4)
+        empty.addWidget(
+            muted(
+                BodyLabel(
+                    "Videos, songs and photos you download will show up here.",
+                    self.recent_empty,
+                )
+            ),
+            1,
+        )
+        new = PrimaryPushButton(FluentIcon.ADD, "New download", self.recent_empty)
+        new.clicked.connect(self.focus_links)
+        empty.addWidget(new)
         layout.addWidget(self.recent_empty)
 
         layout.addStretch(1)
@@ -657,7 +714,7 @@ class VideoDownloader(FluentWindow):
 
         area, layout = page("settings")
         layout.setSpacing(20)
-        layout.addWidget(TitleLabel("Settings", area))
+        layout.addWidget(page_title("Settings", area))
 
         def choice_card(group, icon, title, content, values, current, on_change):
             setting = SettingCard(icon, title, content, group)
@@ -780,7 +837,7 @@ class VideoDownloader(FluentWindow):
         update_card = PrimaryPushSettingCard(
             "Check for updates",
             FluentIcon.INFO,
-            "Video Downloader",
+            theme.APP_NAME,
             f"Version {APP_VERSION}",
             about,
         )
@@ -821,6 +878,10 @@ class VideoDownloader(FluentWindow):
 
     def on_page_changed(self, index):
 
+        widget = self.stackedWidget.widget(index)
+        self.header.select(
+            next((key for key, page in self.pages.items() if page is widget), None)
+        )
         self.save_settings()
 
     def set_theme(self, name):
@@ -832,10 +893,6 @@ class VideoDownloader(FluentWindow):
             self.theme_menu.set(theme.THEME_NAMES[name])
 
         self.save_settings()
-
-    def toggle_theme(self):
-
-        self.set_theme("light" if isDarkTheme() else "dark")
 
     def on_theme_choice(self, text):
 
@@ -1917,19 +1974,36 @@ class VideoDownloader(FluentWindow):
         """Make the lists match self.tasks / self.history."""
 
         self.sync_rows(self.current_list, self.current_rows, self.tasks)
-        self.sync_rows(self.recent_list, self.recent_rows, self.history)
+        self.sync_rows(self.recent_list, self.recent_rows, self.history, tile=True)
 
         active = len(self.tasks)
+        counts = [
+            (sum(1 for t in self.tasks if t.state == state), word)
+            for state, word in (
+                (DOWNLOADING, "downloading"),
+                (PAUSED, "paused"),
+                (QUEUED, "waiting"),
+            )
+        ]
         self.current_title.setText(
-            f"Current downloads ({active})" if active else "Current downloads"
+            "  ·  ".join(f"{n} {word}" for n, word in counts if n)
+            or "Nothing running right now"
         )
         self.current_empty.setVisible(not active)
+
+        saved = sum(1 for t in self.history if t.state == DONE)
+        failed = sum(1 for t in self.history if t.state == FAILED)
+        parts = [f"{saved} saved"]
+        if failed:
+            parts.append(f"{failed} failed")
+        self.recent_title.setText("  ·  ".join(parts))
+        self.recent_list.setVisible(bool(self.history))
         self.recent_empty.setVisible(not self.history)
         self.clear_history_button.setVisible(bool(self.history))
         self.retry_all_button.setVisible(any(t.state == FAILED for t in self.history))
         self.update_downloads_badge(active)
 
-    def sync_rows(self, layout, rows, tasks):
+    def sync_rows(self, layout, rows, tasks, tile=False):
 
         wanted = {task.id for task in tasks}
 
@@ -1941,7 +2015,7 @@ class VideoDownloader(FluentWindow):
         for index, task in enumerate(tasks):
             row = rows.get(task.id)
             if row is None:
-                row = DownloadRow(task, self.row_actions)
+                row = DownloadRow(task, self.row_actions, tile=tile)
                 rows[task.id] = row
             if layout.indexOf(row) != index:
                 layout.insertWidget(index, row)
@@ -1954,22 +2028,9 @@ class VideoDownloader(FluentWindow):
             row.refresh()
 
     def update_downloads_badge(self, count):
-        """A count on the Downloads item in the sidebar while things run."""
+        """A count on the Downloads tab while things run."""
 
-        if count and self.downloads_badge is None:
-            item = self.navigationInterface.widget(self.downloads_page.objectName())
-            self.downloads_badge = InfoBadge.attension(
-                str(count),
-                parent=item.parent(),
-                target=item,
-                position=InfoBadgePosition.NAVIGATION_ITEM,
-            )
-        elif self.downloads_badge is not None:
-            self.downloads_badge.setText(str(count))
-            self.downloads_badge.adjustSize()
-
-        if self.downloads_badge is not None:
-            self.downloads_badge.setVisible(bool(count))
+        self.tabs["downloads"].set_count(count)
 
     # --- buttons on a download ---
 
@@ -2507,7 +2568,7 @@ class VideoDownloader(FluentWindow):
 
         box = MessageBox(
             "Update required",
-            f"Version {self.update_release['version']} of Video Downloader is "
+            f"Version {self.update_release['version']} of {theme.APP_NAME} is "
             "out, and this version needs to be updated to keep working. "
             "Updating takes about a minute and keeps your settings and "
             "downloads.",
