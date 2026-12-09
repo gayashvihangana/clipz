@@ -7,7 +7,7 @@ prints "Xcode build done" and then waits forever for the app's Dart VM
 Service (flutter/flutter#181771): no test starts, nothing more is printed.
 A test normally starts well under a minute after the build, so when nothing
 is printed for STALL_SECONDS after "Xcode build done", the run is stopped,
-the simulator is restarted and the file is tried once more. A file whose
+the simulator is restarted and the file is tried again (3 tries). A file whose
 tests fail is not retried: only this hang is.
 """
 
@@ -23,7 +23,7 @@ BUNDLE_ID = "io.github.gayashvihangana.videoDownloader"
 
 STALL_SECONDS = 4 * 60  # quiet this long after "Xcode build done" = the hang
 FILE_SECONDS = 20 * 60  # one try of one file never takes longer than this
-TRIES = 2
+TRIES = 3
 
 
 def simctl(*args, timeout=120):
