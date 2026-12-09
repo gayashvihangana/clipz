@@ -318,7 +318,7 @@ def test_download_button_queues_and_frees_home_for_the_next_link(app, monkeypatc
     assert task.title == "First video"
     assert task.thumbnail is not None
     assert app.current_rows[task.id].title.full_text == "First video"
-    assert "Current downloads (1)" in app.current_title.text()
+    assert app.current_title.text() in ("1 waiting", "1 downloading")
 
     [go_to_downloads] = bar.findChildren(PushButton)
     go_to_downloads.click()
@@ -343,7 +343,8 @@ def test_at_most_three_run_at_once_the_rest_wait(app):
     assert wait_until(finished(app))
     assert len(app.history) == 5
     assert app.downloads_badge.isHidden()
-    assert app.current_title.text() == "Current downloads"
+    assert app.current_title.text() == "Nothing running right now"
+    assert app.recent_title.text() == "5 saved"
 
 
 def test_failed_link_is_reported_and_can_be_retried(app):
@@ -536,18 +537,36 @@ def test_open_button_only_when_the_file_is_there(app, tmp_path):
 # ---------- settings ----------
 
 
-def test_sidebar_has_home_downloads_and_settings(app):
-    names = [
-        app.navigationInterface.widget(page.objectName()).text()
-        for page in (app.home_page, app.downloads_page, app.settings_page)
+def test_top_bar_has_tabs_and_settings_no_sidebar(app):
+    assert app.windowTitle() == "Clipz"
+    assert [tab.text() for tab in app.tabs.values()] == [
+        "Download",
+        "Downloads",
+        "Library",
     ]
-    assert names == ["Home", "Downloads", "Settings"]
+    assert app.header.settings_button.text() == "Settings"
+    assert app.tabs["home"].selected
+
+    app.tabs["library"].click()
+    assert app.stackedWidget.currentWidget() is app.library_page
+    assert app.tabs["library"].selected and not app.tabs["home"].selected
+    assert shown(app.recent_empty)  # nothing downloaded yet
 
     app.show_downloads()
     assert app.stackedWidget.currentWidget() is app.downloads_page
+    assert app.tabs["downloads"].selected
     assert shown(app.current_empty)  # "Nothing is downloading"
     app.focus_links()
     assert app.stackedWidget.currentWidget() is app.home_page
+
+    # Settings: no tab is underlined
+    app.header.settings_button.click()
+    assert app.stackedWidget.currentWidget() is app.settings_page
+    assert not any(tab.selected for tab in app.tabs.values())
+    assert app.header.settings_button.isChecked()
+    app.header.settings_button.click()  # again: back to Download
+    assert app.stackedWidget.currentWidget() is app.home_page
+    assert not app.header.settings_button.isChecked()
 
 
 def test_settings_page_opens_and_closes(app):
@@ -621,9 +640,12 @@ def test_theme_choice_is_remembered(app):
         with open(core.SETTINGS_FILE, encoding="utf-8") as file:
             assert json.load(file)["theme"] == "dark"
         assert app.theme_menu.get() == "Dark"
+        # The top bar follows the theme: light text on the dark bar
+        assert theme.TEXT[1] in app.tabs["home"].label.styleSheet()
 
-        app.toggle_theme()
+        app.theme_menu.set("Light")
         assert app.settings["theme"] == "light"
+        assert theme.TEXT[0] in app.tabs["home"].label.styleSheet()
     finally:
         theme.apply_theme("light")
 

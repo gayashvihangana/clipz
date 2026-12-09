@@ -100,6 +100,11 @@ class Thumbnail(QWidget):
         self.spinner.move((size.width() - 32) // 2, (size.height() - 32) // 2)
         self.spinner.hide()
 
+    def set_size(self, width, height):
+        self.setFixedSize(width, height)
+        self.spinner.move((width - 32) // 2, (height - 32) // 2)
+        self.update()
+
     def set_image(self, pixmap):
         self.pixmap = pixmap
         self.set_loading(False)
@@ -234,8 +239,8 @@ class TagRow(QWidget):
 class Banner(TintedFrame):
     """A tinted strip with a message and buttons (used for updates)."""
 
-    LIGHT, DARK = QColor("#fdeced"), QColor("#3a1d20")
-    LIGHT_BORDER, DARK_BORDER = QColor("#f6c4c6"), QColor("#5a2a2e")
+    LIGHT, DARK = QColor("#f0fdf4"), QColor("#13261a")
+    LIGHT_BORDER, DARK_BORDER = QColor("#bbf7d0"), QColor("#1f4a2c")
 
     def __init__(self, icon, parent=None):
         super().__init__(parent)
