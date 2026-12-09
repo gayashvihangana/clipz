@@ -20,7 +20,7 @@ jobs:
   ios:
     # Xcode 26 (iOS 26 SDK): connectivity_plus, used by the downloader, needs it
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 95
     defaults:
       run:
         working-directory: mobile
@@ -79,9 +79,9 @@ jobs:
       # permission is granted again before each). flutter test now and then
       # hangs after "Xcode build done", waiting for the app's Dart VM Service
       # (flutter/flutter#181771): the script stops a hung file after 4 quiet
-      # minutes, restarts the simulator and runs that file once more.
+      # minutes, restarts the simulator and runs that file again (3 tries).
       - name: Device tests on the simulator
-        timeout-minutes: 50
+        timeout-minutes: 65
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
         run: |
