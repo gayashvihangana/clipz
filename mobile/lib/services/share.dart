@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-/// Links shared to the app ("Share -> Video Downloader"), Android only.
+/// Links shared to the app ("Share -> Clipz"), Android only.
 /// On iPhone the user pastes the link (the app offers a copied link).
 class ShareReceiver {
   static const _channel = MethodChannel('video_downloader/share');

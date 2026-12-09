@@ -135,7 +135,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     PackageInfo.setMockInitialValues(
-      appName: 'Video Downloader',
+      appName: 'Clipz',
       packageName: 'x',
       version: '1.0.2',
       buildNumber: '3',

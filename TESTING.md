@@ -1,6 +1,6 @@
 # Testing (QA)
 
-How Video Downloader is tested, and what to check before each release.
+How Clipz is tested, and what to check before each release.
 
 ## Quick start
 
@@ -56,7 +56,7 @@ Tests also run automatically on GitHub for every push (Actions → **tests**).
 
 ## Manual checklist (before each release)
 
-Do this on the **installed** app (`release\VideoDownloader-Setup-x.y.z.exe`), ideally on a second PC.
+Do this on the **installed** app (`release\Clipz-Setup-x.y.z.exe`), ideally on a second PC.
 
 **Install and update**
 - [ ] Setup runs without an admin password. The Start menu shortcut works.
