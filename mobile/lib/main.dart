@@ -62,7 +62,7 @@ class VideoDownloaderApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: settings,
       builder: (context, _) => MaterialApp(
-        title: 'Video Downloader',
+        title: 'Clipz',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
@@ -102,7 +102,7 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
 
-    // "Share -> Video Downloader": open Home with the link
+    // "Share -> Clipz": open Home with the link
     ShareReceiver.listen((link) {
       _sharedLink.value = link;
       setState(() => _page = 0);
