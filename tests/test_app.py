@@ -9,6 +9,7 @@ import time
 import pytest
 from conftest import pump, shown, wait_until
 from PIL import Image
+from qfluentwidgets import InfoBar, PushButton
 
 import core
 from ui import theme
@@ -179,15 +180,27 @@ def test_download_button_waits_for_the_preview(app, monkeypatch):
     assert app.main_button.text() == "Download"
 
 
-def test_download_started_message_goes_away_by_itself(app):
-    app.started_timer.setInterval(50)
-    app.show_started([])  # what Download shows ("… downloads started")
-    assert shown(app.status_area)
-    assert wait_until(lambda: not shown(app.status_area), 2)
+def started_bars(app):
+    """The "Download started" notifications open in the corner."""
+    return [
+        bar
+        for bar in app.findChildren(InfoBar)
+        if "started" in bar.title and shown(bar)
+    ]
+
+
+def test_download_started_is_a_notification_like_download_complete(app):
+    app.show_status("Something to fix", theme.BAD)
+    bar = app.show_started([])  # what Download shows ("… downloads started")
+    assert bar.title == "Downloads started"
+    assert bar in started_bars(app)
+    assert not shown(app.status_area)  # the old problem is gone
+    [button] = bar.findChildren(PushButton)
+    assert button.text() == "Go to Downloads"
+    assert bar.duration == 6000  # goes away by itself
 
 
 def test_a_problem_message_stays(app):
-    app.started_timer.setInterval(50)
     app.show_status("Something to fix", theme.BAD)
     pump(0.2)
     assert shown(app.status_area)
@@ -294,9 +307,10 @@ def test_download_button_queues_and_frees_home_for_the_next_link(app, monkeypatc
     app.url_box.setPlainText("https://youtu.be/a")
     app.start_download()
 
-    # Home: "started", a way to the Downloads page, and an empty link box
-    assert "Download started: First video" in app.status_label.text()
-    assert shown(app.go_to_downloads_button)
+    # Home: a "Download started" notification with a way to the Downloads
+    # page, and an empty link box
+    [bar] = started_bars(app)
+    assert (bar.title, bar.content) == ("Download started", "First video")
     assert app.url_box.toPlainText() == ""
 
     # Downloads page: the link is a current download, with the preview's title
@@ -306,7 +320,8 @@ def test_download_button_queues_and_frees_home_for_the_next_link(app, monkeypatc
     assert app.current_rows[task.id].title.full_text == "First video"
     assert "Current downloads (1)" in app.current_title.text()
 
-    app.go_to_downloads_button.click()
+    [go_to_downloads] = bar.findChildren(PushButton)
+    go_to_downloads.click()
     assert app.stackedWidget.currentWidget() is app.downloads_page
 
     slow.release.set()
