@@ -35,6 +35,7 @@ from qfluentwidgets import (
     InfoBadge,
     InfoBadgePosition,
     InfoBar,
+    InfoBarIcon,
     InfoBarPosition,
     MessageBox,
     NavigationItemPosition,
@@ -225,12 +226,6 @@ class VideoDownloader(FluentWindow):
         self.url_timer.setSingleShot(True)
         self.url_timer.setInterval(600)
         self.url_timer.timeout.connect(self.on_urls_settled)
-
-        # "Download started" goes away by itself after a few seconds
-        self.started_timer = QTimer(self)
-        self.started_timer.setSingleShot(True)
-        self.started_timer.setInterval(6000)
-        self.started_timer.timeout.connect(self.hide_started)
 
         self.create_interface()
         self.restore_settings()
@@ -530,8 +525,8 @@ class VideoDownloader(FluentWindow):
         layout.addSpacing(2)
         layout.addLayout(actions)
 
-        # "Download started" (with a way to the Downloads page), or what to
-        # fix before downloading. Hidden until then.
+        # What to fix before downloading. Hidden until then. ("Download
+        # started" is a notification, like "Download complete".)
         self.status_area, status = card(
             QHBoxLayout, spacing=12, margins=(20, 14, 14, 14)
         )
@@ -539,12 +534,6 @@ class VideoDownloader(FluentWindow):
         self.status_label = BodyLabel(self.status_area)
         self.status_label.setWordWrap(True)
         status.addWidget(self.status_label, 1)
-
-        self.go_to_downloads_button = PushButton(
-            FluentIcon.RIGHT_ARROW, "Go to Downloads", self.status_area
-        )
-        self.go_to_downloads_button.clicked.connect(self.show_downloads)
-        status.addWidget(self.go_to_downloads_button, 0, Qt.AlignmentFlag.AlignTop)
 
         self.status_area.hide()
         layout.addWidget(self.status_area)
@@ -902,16 +891,19 @@ class VideoDownloader(FluentWindow):
         if hasattr(self, "folder_card"):
             self.folder_card.setContent(self.download_folder)
 
-    def toast(self, kind, title, content, duration=4000):
-        """A Fluent notification in the top-right corner of the window."""
+    def toast(self, kind, title, content, duration=4000, action=None):
+        """A Fluent notification in the top-right corner of the window.
+        action: (button text, what clicking it does); the click also closes
+        the notification."""
 
-        show = {
-            "success": InfoBar.success,
-            "error": InfoBar.error,
-            "warning": InfoBar.warning,
-            "info": InfoBar.info,
+        icon = {
+            "success": InfoBarIcon.SUCCESS,
+            "error": InfoBarIcon.ERROR,
+            "warning": InfoBarIcon.WARNING,
+            "info": InfoBarIcon.INFORMATION,
         }[kind]
-        show(
+        bar = InfoBar(
+            icon=icon,
             title=title,
             content=content,
             orient=Qt.Orientation.Horizontal,
@@ -920,6 +912,14 @@ class VideoDownloader(FluentWindow):
             duration=duration,
             parent=self,
         )
+        if action:
+            text, clicked = action
+            button = PushButton(FluentIcon.RIGHT_ARROW, text, bar)
+            button.clicked.connect(clicked)
+            button.clicked.connect(bar.close)
+            bar.addWidget(button)
+        bar.show()
+        return bar
 
     def get_urls(self):
         """The links in the box. Other text around them (a pasted message)
@@ -2135,11 +2135,13 @@ class VideoDownloader(FluentWindow):
     # --- what Home shows after Download ---
 
     def show_started(self, tasks):
+        """Shows "Download started" in the top-right corner, like "Download
+        complete", with a way to the Downloads page. Goes away by itself."""
 
         if len(tasks) == 1:
-            text = f"✓  Download started: {self.short_title(tasks[0])}"
+            title, text = "Download started", self.short_title(tasks[0])
         else:
-            text = f"✓  {len(tasks)} downloads started"
+            title, text = "Downloads started", f"{len(tasks)} downloads"
 
         waiting = sum(1 for t in self.tasks if t.state == QUEUED)
         if waiting:
@@ -2147,26 +2149,21 @@ class VideoDownloader(FluentWindow):
                 f"\n{waiting} waiting for their turn (up to {MAX_PARALLEL} at once)."
             )
 
-        self.status_label.setText(text)
-        paint(self.status_label, GOOD)
-        self.go_to_downloads_button.show()
-        self.status_area.show()
-        self.started_timer.start()  # restarts if more downloads start
-
-    def hide_started(self):
-
-        # Still the started message (not a problem shown since); isHidden, not
-        # isVisible: it must also go while the window is minimised
-        if not self.go_to_downloads_button.isHidden():
-            self.status_area.hide()
+        self.status_area.hide()  # a problem shown before is dealt with now
+        return self.toast(
+            "success",
+            title,
+            text,
+            6000,
+            action=("Go to Downloads", self.show_downloads),
+        )
 
     def show_status(self, text, color):
-        """A message under the Download button (problems to fix, errors)."""
+        """A message under the Download button (problems to fix, errors).
+        Stays until they're dealt with."""
 
-        self.started_timer.stop()  # problems stay until they're dealt with
         self.status_label.setText(text)
         paint(self.status_label, color if color != MUTED else theme.TEXT)
-        self.go_to_downloads_button.hide()
         self.status_area.show()
 
     def on_unexpected_error(self, exc_type, exc_value, exc_traceback):
