@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.4.1+8
+version: 1.5.0+9
 
 environment:
   sdk: ^3.13.0
@@ -97,8 +97,9 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
-# App icon: assets/icon (icon.svg, rendered to PNG); regenerate with
+# App icon: the PNGs in assets/icon are drawn by build/make_icon.py; after it, run
 #   dart run flutter_launcher_icons
+# and undo its change to ios/Runner.xcodeproj (it writes a wrong setting there).
 flutter_launcher_icons:
   ios: true
   remove_alpha_ios: true
