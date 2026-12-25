@@ -289,8 +289,8 @@ class DownloadTile extends StatelessWidget {
       messenger.showSnackBar(
         const SnackBar(
           content: Text(
-            "Couldn't open it here. It's in your gallery, in the Video "
-            'Downloader album.',
+            "Couldn't open it here. Look for it in your gallery, in the "
+            'Clipz album.',
           ),
         ),
       );
