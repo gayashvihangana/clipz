@@ -97,8 +97,9 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
-# App icon: assets/icon (icon.svg, rendered to PNG); regenerate with
+# App icon: the PNGs in assets/icon are drawn by build/make_icon.py; after it, run
 #   dart run flutter_launcher_icons
+# and undo its change to ios/Runner.xcodeproj (it writes a wrong setting there).
 flutter_launcher_icons:
   ios: true
   remove_alpha_ios: true

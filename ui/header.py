@@ -3,54 +3,15 @@
 It is also the window's title bar, so the window drags by its empty parts.
 """
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 from qfluentwidgets import FluentIcon, TogglePushButton
 from qfluentwidgets.window.fluent_window import FluentTitleBar
 
-from . import theme
+from . import logo, theme
 
 HEIGHT = 56
-
-
-def draw_logo(painter, rect, fill, mark):
-    """The Clipz mark: a rounded square with a play triangle pointing down
-    (play + download). Drawn on a 34 x 34 grid, scaled to rect."""
-
-    scale = rect.width() / 34
-    painter.save()
-    painter.translate(rect.topLeft())
-    painter.scale(scale, scale)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(fill)
-    painter.drawRoundedRect(QRectF(0, 0, 34, 34), 10, 10)
-
-    pen = QPen(mark, 2.5)
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    painter.setPen(pen)
-    painter.setBrush(mark)
-    painter.drawPolygon(
-        QPolygonF([QPointF(10.5, 12.5), QPointF(23.5, 12.5), QPointF(17, 23)])
-    )
-    painter.restore()
-
-
-def logo_pixmap(size, dark=False):
-    pixmap = QPixmap(size, size)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    index = 1 if dark else 0
-    draw_logo(
-        painter,
-        QRectF(0, 0, size, size),
-        QColor(theme.GREEN[index]),
-        QColor(theme.ON_GREEN[index]),
-    )
-    painter.end()
-    return pixmap
 
 
 class Logo(QWidget):
@@ -66,12 +27,10 @@ class Logo(QWidget):
         painter.setRenderHints(
             QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing
         )
-        draw_logo(
-            painter,
-            QRectF(0, 1, 32, 32),
-            theme.pick(theme.GREEN),
-            theme.pick(theme.ON_GREEN),
-        )
+        # Drawn at the screen's real resolution, so it's sharp at 125 % / 150 %
+        ratio = self.devicePixelRatioF()
+        icon = logo.icon_image(round(32 * ratio), rounded=True, zoom=1.15)
+        painter.drawImage(QRectF(0, 1, 32, 32), icon)
 
         font = QFont("Segoe UI Variable Display")
         font.setPixelSize(22)
