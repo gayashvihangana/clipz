@@ -24,7 +24,7 @@ class MainActivity : FlutterActivity() {
         // The app was opened by a share
         sharedLink(intent)?.let { pendingLink = it }
 
-        // "Share -> Video Downloader" from YouTube, TikTok, Instagram...
+        // "Share -> Clipz" from YouTube, TikTok, Instagram...
         share = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "video_downloader/share")
             .apply {
                 setMethodCallHandler { call, result ->
