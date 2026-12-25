@@ -186,7 +186,7 @@ Future<String?> finishDownload({
 
   if (!audioOnly && !await canSaveToPhotos()) {
     throw const MediaException(
-      "Couldn't save to Photos. Allow it in Settings › Video Downloader › "
+      "Couldn't save to Photos. Allow it in Settings › Clipz › "
       'Photos (Add Photos Only), then try again.',
     );
   }
@@ -194,7 +194,7 @@ Future<String?> finishDownload({
   final saved = await FileDownloader().moveFileToSharedStorage(
     output,
     audioOnly ? SharedStorage.audio : SharedStorage.video,
-    directory: 'Video Downloader',
+    directory: 'Clipz',
   );
 
   if (saved == null) {

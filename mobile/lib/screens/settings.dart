@@ -78,9 +78,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Section(
               header: 'Downloads',
               footer: Platform.isIOS
-                  ? 'Videos are saved to Photos, music to Files › Video '
-                        'Downloader.'
-                  : 'Saved to Movies and Music › Video Downloader.',
+                  ? 'Videos are saved to Photos, music to Files › Clipz.'
+                  : 'Saved to Movies and Music › Clipz.',
               children: [
                 GroupRow(
                   title: 'Wi-Fi only',
@@ -114,7 +113,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Section(
               header: 'About',
               footer:
-                  'Video Downloader uses yt-dlp to find videos. Only download '
+                  'Clipz uses yt-dlp to find videos. Only download '
                   "what you're allowed to.",
               children: [
                 GroupRow(title: 'Version', value: _version),
@@ -124,7 +123,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   chevron: true,
                   onTap: () => showLicensePage(
                     context: context,
-                    applicationName: 'Video Downloader',
+                    applicationName: 'Clipz',
                     applicationVersion: _version,
                     applicationLegalese:
                         'Uses yt-dlp (Unlicense) and Python (PSF licence).',

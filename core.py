@@ -40,9 +40,13 @@ SETTINGS_FILE = os.path.join(os.path.expanduser("~"), ".video_downloader.json")
 APP_VERSION = "2.3.0"
 
 # Updates come from the latest release of this GitHub repo. The release must
-# have a "VideoDownloader-Setup-<version>.exe" file attached (build.ps1 makes it).
+# have a "Clipz-Setup-<version>.exe" file attached (build.ps1 makes it).
+# Releases also carry it as "VideoDownloader-Setup-<version>.exe", the name
+# versions up to 2.3.0 look for.
 GITHUB_REPO = "gayashvihangana/clipz"
-UPDATE_ASSET = re.compile(r"^VideoDownloader-Setup-[\w.-]+\.exe$", re.IGNORECASE)
+UPDATE_ASSET = re.compile(
+    r"^(Clipz|VideoDownloader)-Setup-[\w.-]+\.exe$", re.IGNORECASE
+)
 
 # -------------------------------
 # RUNNING AS AN .EXE (PyInstaller)
@@ -1260,7 +1264,7 @@ def fetch_latest_release():
         f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
         headers={
             "Accept": "application/vnd.github+json",
-            "User-Agent": "VideoDownloader-updater",
+            "User-Agent": "Clipz-updater",
         },
     )
 
@@ -1272,10 +1276,12 @@ def fetch_latest_release():
             return None  # no release published yet
         raise
 
-    asset = next(
-        (a for a in data.get("assets") or [] if UPDATE_ASSET.match(a.get("name", ""))),
-        None,
-    )
+    # The Clipz-Setup file if there is one, else the old name
+    setups = [
+        a for a in data.get("assets") or [] if UPDATE_ASSET.match(a.get("name", ""))
+    ]
+    setups.sort(key=lambda a: not a["name"].lower().startswith("clipz"))
+    asset = setups[0] if setups else None
 
     if not asset:
         return None
@@ -1303,7 +1309,7 @@ def download_update(release, on_progress):
     checksum = hashlib.sha256()
 
     request = urllib.request.Request(
-        release["url"], headers={"User-Agent": "VideoDownloader-updater"}
+        release["url"], headers={"User-Agent": "Clipz-updater"}
     )
 
     with urllib.request.urlopen(request, timeout=30) as response:

@@ -52,12 +52,12 @@ jobs:
           python tool/build.py ios --skip-package build ios --release --no-codesign
           mkdir -p build/ipa/Payload
           cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
-          (cd build/ipa && zip -qry ../VideoDownloader-unsigned.ipa Payload)
+          (cd build/ipa && zip -qry ../Clipz-unsigned.ipa Payload)
 
       - uses: actions/upload-artifact@v4
         with:
           name: ios-unsigned-ipa
-          path: mobile/build/VideoDownloader-unsigned.ipa
+          path: mobile/build/Clipz-unsigned.ipa
           retention-days: 14
 
       - name: Start an iPhone simulator
@@ -132,12 +132,12 @@ jobs:
           }
           cd build/app/outputs/flutter-apk
           for abi in arm64-v8a armeabi-v7a x86_64; do
-            mv "app-$abi-release.apk" "VideoDownloader-$abi.apk"
+            mv "app-$abi-release.apk" "Clipz-$abi.apk"
           done
           ls -la
 
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: mobile/build/app/outputs/flutter-apk/VideoDownloader-*.apk
+          path: mobile/build/app/outputs/flutter-apk/Clipz-*.apk
           retention-days: 14

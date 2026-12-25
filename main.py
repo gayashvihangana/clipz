@@ -1,7 +1,7 @@
-"""Video Downloader: start here.
+"""Clipz: start here.
 
 python main.py                   open the app
-VideoDownloader.exe --gallery-dl  behave like the gallery-dl tool (used by
+Clipz.exe --gallery-dl  behave like the gallery-dl tool (used by
                                   the installed app for photo downloads)
 """
 
@@ -12,7 +12,7 @@ import core
 
 
 def run_gallery_dl_cli():
-    """VideoDownloader.exe --gallery-dl <args>: behave like the gallery-dl tool."""
+    """Clipz.exe --gallery-dl <args>: behave like the gallery-dl tool."""
 
     import gallery_dl
 
@@ -43,7 +43,7 @@ def main():
         run_gallery_dl_cli()
 
     core.setup_logging()
-    core.log.info("Video Downloader %s started", core.APP_VERSION)
+    core.log.info("Clipz %s started", core.APP_VERSION)
 
     # Crashes in background threads go to the log too
     threading.excepthook = lambda args: core.log.error(
@@ -60,7 +60,7 @@ def main():
     from ui.window import VideoDownloader
 
     app = QApplication(sys.argv)
-    app.setApplicationName("Video Downloader")
+    app.setApplicationName("Clipz")
     app.setApplicationVersion(core.APP_VERSION)
 
     theme.apply_theme(VideoDownloader.load_settings().get("theme", "system"))

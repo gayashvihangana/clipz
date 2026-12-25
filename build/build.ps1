@@ -1,5 +1,6 @@
 # Builds the Windows installer for the version in core.py (APP_VERSION):
-#     release\VideoDownloader-Setup-<version>.exe
+#     release\Clipz-Setup-<version>.exe
+#     release\VideoDownloader-Setup-<version>.exe  (the same file, see below)
 #
 # Run from the project folder:
 #     powershell -ExecutionPolicy Bypass -File build\build.ps1          (release build)
@@ -10,7 +11,10 @@
 #
 # Older Setup files are moved to release\old so release\ only holds the latest.
 #
-# Publishing: a GitHub release tagged v<version> with the Setup.exe attached.
+# Publishing: a GitHub release tagged v<version> with BOTH files attached.
+# Clipz-Setup is for people. Versions up to 2.3.0 ("Video Downloader") only
+# look for VideoDownloader-Setup when they check for updates, so the copy
+# under that name is what updates them to Clipz.
 # Installed apps offer it for 7 days, then require it (core.UPDATE_GRACE_DAYS).
 # To require it at once (security fix, downloads broken), add a hidden line
 # to the release notes:   <!-- update: required -->
@@ -30,7 +34,7 @@ $timer = [System.Diagnostics.Stopwatch]::StartNew()
 # Version comes from APP_VERSION in core.py
 $version = (Select-String -Path core.py -Pattern '^APP_VERSION = "(.+)"').Matches[0].Groups[1].Value
 $kind = if ($Quick) { "quick test build" } else { "release build" }
-Write-Host "Building Video Downloader $version ($kind)" -ForegroundColor Cyan
+Write-Host "Building Clipz $version ($kind)" -ForegroundColor Cyan
 
 # 1. Icon
 if (-not (Test-Path assets\icon.ico)) { python build\make_icon.py }
@@ -39,22 +43,22 @@ if (-not (Test-Path assets\icon.ico)) { python build\make_icon.py }
 # Windows Defender scanning a freshly copied file, can lock it for a moment
 $running = Get-Process | Where-Object { $_.Path -like "$root\dist\*" }
 if ($running) {
-    throw "Close Video Downloader (running from the dist folder) first: $($running.ProcessName -join ', ')"
+    throw "Close Clipz (running from the dist folder) first: $($running.ProcessName -join ', ')"
 }
-for ($try = 1; (Test-Path dist\VideoDownloader) -and $try -le 5; $try++) {
-    try { Remove-Item dist\VideoDownloader -Recurse -Force -ErrorAction Stop }
+for ($try = 1; (Test-Path dist\Clipz) -and $try -le 5; $try++) {
+    try { Remove-Item dist\Clipz -Recurse -Force -ErrorAction Stop }
     catch {
-        if ($try -eq 5) { throw "dist\VideoDownloader is locked (antivirus scan?). Wait a minute and try again." }
+        if ($try -eq 5) { throw "dist\Clipz is locked (antivirus scan?). Wait a minute and try again." }
         Start-Sleep -Seconds 3
     }
 }
 
-# 2. App -> dist\VideoDownloader\VideoDownloader.exe
+# 2. App -> dist\Clipz\Clipz.exe
 #    One list of arguments. (Careful: PowerShell turns a one-item list from
 #    an `if` into plain text, and @text then passes it letter by letter.)
 $pyinstaller = @(
     "--noconfirm", "--windowed",
-    "--name", "VideoDownloader",
+    "--name", "Clipz",
     "--icon", "$root\assets\icon.ico",
     "--add-data", "$root\assets\icon.ico;assets",
     "--collect-data", "qfluentwidgets",
@@ -69,7 +73,7 @@ if (-not $Quick) { $pyinstaller += "--clean" }
 python -m PyInstaller @pyinstaller main.py
 if ($LASTEXITCODE) { throw "PyInstaller failed" }
 
-$dist = "dist\VideoDownloader"
+$dist = "dist\Clipz"
 
 # Drop parts of Qt the app never uses (QML/Quick, virtual keyboard, PDF,
 # software OpenGL, translations): about 45 MB smaller. The window only needs
@@ -98,7 +102,7 @@ Copy-Item tools\deno\deno.exe "$dist\tools\deno\deno.exe"
 
 # 5. Third-party notices
 @"
-Video Downloader $version
+Clipz $version
 https://github.com/gayashvihangana/clipz
 
 This app includes:
@@ -119,8 +123,8 @@ if (-not $iscc) { throw "Inno Setup 6 not found (winget install JRSoftware.InnoS
 
 # Keep only the latest installer in release\ (older ones go to release\old)
 New-Item -ItemType Directory -Force release\old | Out-Null
-Get-ChildItem release\VideoDownloader-Setup-*.exe -ErrorAction SilentlyContinue |
-    Where-Object Name -ne "VideoDownloader-Setup-$version.exe" |
+Get-ChildItem release\*-Setup-*.exe -ErrorAction SilentlyContinue |
+    Where-Object Name -notlike "*-Setup-$version.exe" |
     Move-Item -Destination release\old -Force
 
 # Maximum compression for releases; fast compression for -Quick
@@ -129,7 +133,9 @@ $compression = if ($Quick) { "lzma2/fast" } else { "lzma2/ultra64" }
 & $iscc "/DAppVersion=$version" "/DCompression=$compression" /Q build\installer.iss
 if ($LASTEXITCODE) { throw "Inno Setup failed" }
 
-$setup = Get-Item "release\VideoDownloader-Setup-$version.exe"
+$setup = Get-Item "release\Clipz-Setup-$version.exe"
+# The same file under the old name, for updates from 2.3.0 and older
+Copy-Item $setup.FullName "release\VideoDownloader-Setup-$version.exe" -Force
 Write-Host ("Done in {0:mm\:ss}: {1}  ({2:N0} MB)" -f $timer.Elapsed, $setup.FullName, ($setup.Length / 1MB)) -ForegroundColor Green
 if ($Quick) {
     Write-Host "Quick build: fine for testing. Run without -Quick for the file you publish." -ForegroundColor Yellow

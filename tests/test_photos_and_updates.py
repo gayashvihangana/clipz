@@ -142,6 +142,17 @@ def test_latest_release_picks_the_setup_file(monkeypatch):
     }
 
 
+def test_release_with_both_names_picks_the_clipz_setup(monkeypatch):
+    """Releases carry the installer as Clipz-Setup and, for versions up to
+    2.3.0, as VideoDownloader-Setup. The app takes the Clipz one."""
+
+    old = {"name": "VideoDownloader-Setup-2.4.0.exe", "browser_download_url": "old"}
+    new = {"name": "Clipz-Setup-2.4.0.exe", "browser_download_url": "new"}
+    fake_release_api(monkeypatch, {"tag_name": "v2.4.0", "assets": [old, new]})
+    release = core.fetch_latest_release()
+    assert (release["name"], release["url"]) == ("Clipz-Setup-2.4.0.exe", "new")
+
+
 def test_release_without_setup_file_is_ignored(monkeypatch):
     fake_release_api(monkeypatch, {"tag_name": "v9.0.0", "assets": []})
     assert core.fetch_latest_release() is None

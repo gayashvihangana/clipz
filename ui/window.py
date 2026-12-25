@@ -189,11 +189,11 @@ class VideoDownloader(FluentWindowBase):
 
         self.settings = self.load_settings()
 
-        # Installed app: save to Downloads\Video Downloader (the install folder
+        # Installed app: save to Downloads\Clipz (the install folder
         # isn't a good place for files). From source: the project's downloads.
         if FROZEN:
             default_folder = os.path.join(
-                os.path.expanduser("~"), "Downloads", "Video Downloader"
+                os.path.expanduser("~"), "Downloads", theme.APP_NAME
             )
         else:
             default_folder = os.path.join(core.APP_DIR, "downloads")
